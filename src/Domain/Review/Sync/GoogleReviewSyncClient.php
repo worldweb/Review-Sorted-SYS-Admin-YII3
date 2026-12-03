@@ -303,16 +303,42 @@ final class GoogleReviewSyncClient implements GoogleReviewSyncClientInterface
         $clientId = '';
         $clientSecret = '';
 
+        $extractFromApi = static function (?\App\Domain\SocialConnection\Api $api): array {
+            if ($api === null || empty($api->getClientJson())) {
+                return ['', ''];
+            }
+            $json = json_decode($api->getClientJson(), true);
+            if (!is_array($json)) {
+                return ['', ''];
+            }
+            $info = $json['web'] ?? $json['installed'] ?? $json;
+            return [(string) ($info['client_id'] ?? ''), (string) ($info['client_secret'] ?? '')];
+        };
+
         if ($this->connectionRepo !== null) {
-            $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
-            foreach ($apis as $api) {
-                if (!empty($api->getClientJson())) {
-                    $json = json_decode($api->getClientJson(), true);
-                    if (is_array($json)) {
-                        $info = $json['web'] ?? $json['installed'] ?? $json;
-                        if (!empty($info['client_id']) && !empty($info['client_secret'])) {
-                            $clientId = (string) $info['client_id'];
-                            $clientSecret = (string) $info['client_secret'];
+            // 1. Prioritize existing connection's api_id
+            $configApiId = $config instanceof ServiceConfig
+                ? ($config->getApiId() ?? 0)
+                : (int) ($config['api_id'] ?? 0);
+            if ($configApiId > 0) {
+                $connApi = $this->connectionRepo->findApiById($configApiId);
+                if ($connApi !== null && $connApi->getServiceId() === \App\Domain\SocialConnection\Api::SERVICE_GOOGLE) {
+                    [$clientId, $clientSecret] = $extractFromApi($connApi);
+                }
+            }
+
+            // 2. Fallback to Global Settings default Google API, then legacy list
+            if ($clientId === '' || $clientSecret === '') {
+                $resolved = $this->connectionRepo->resolveDefaultApi(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
+                if ($resolved['explicit']) {
+                    [$clientId, $clientSecret] = $extractFromApi($resolved['api']);
+                } else {
+                    $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
+                    foreach ($apis as $api) {
+                        [$cid, $csec] = $extractFromApi($api);
+                        if ($cid !== '' && $csec !== '') {
+                            $clientId = $cid;
+                            $clientSecret = $csec;
                             break;
                         }
                     }

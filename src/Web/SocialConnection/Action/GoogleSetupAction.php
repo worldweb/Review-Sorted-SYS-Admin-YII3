@@ -33,32 +33,52 @@ final class GoogleSetupAction
 
         $flash = new Flash($this->session);
 
-        // 1. Resolve Google Client ID
-        $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
+        // 1. Resolve Google Client ID (Global Settings default -> legacy fallback -> Environment)
+        $resolved = $this->connectionRepo->resolveDefaultApi(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
         $api = null;
         $clientId = '';
 
-        foreach ($apis as $candidate) {
+        $extractClientId = static function (\App\Domain\SocialConnection\Api $candidate): string {
             if (!empty($candidate->getClientJson())) {
                 $clientConfig = json_decode($candidate->getClientJson(), true);
                 if (is_array($clientConfig)) {
                     $clientInfo = $clientConfig['web'] ?? $clientConfig['installed'] ?? $clientConfig;
                     if (!empty($clientInfo['client_id'])) {
-                        $api = $candidate;
-                        $clientId = (string) $clientInfo['client_id'];
-                        break;
+                        return trim((string) $clientInfo['client_id']);
                     }
                 }
             }
             if (!empty($candidate->getClientId())) {
-                $api = $candidate;
-                $clientId = (string) $candidate->getClientId();
-                break;
+                return trim((string) $candidate->getClientId());
             }
-        }
+            return '';
+        };
 
-        if ($clientId === '') {
-            $clientId = trim(\App\Environment::googleClientId());
+        if ($resolved['explicit']) {
+            $api = $resolved['api'];
+            if ($api === null) {
+                $flash->set('error', $resolved['error'] ?? 'Configured default Google Application is invalid.');
+                return $this->redirect(\App\Environment::url('/settings/google'));
+            }
+            $clientId = $extractClientId($api);
+            if ($clientId === '') {
+                $flash->set('error', 'The configured default Google Application is missing valid OAuth credentials. Please update it or select another default in Global Settings.');
+                return $this->redirect(\App\Environment::url('/settings/google'));
+            }
+        } else {
+            $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
+            foreach ($apis as $candidate) {
+                $extracted = $extractClientId($candidate);
+                if ($extracted !== '') {
+                    $api = $candidate;
+                    $clientId = $extracted;
+                    break;
+                }
+            }
+
+            if ($clientId === '') {
+                $clientId = trim(\App\Environment::googleClientId());
+            }
         }
 
         if ($clientId === '') {

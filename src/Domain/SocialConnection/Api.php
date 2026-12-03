@@ -13,6 +13,9 @@ final class Api
     public const SERVICE_GOOGLE = 1;
     public const SERVICE_FACEBOOK = 2;
 
+    public const SETTING_DEFAULT_FACEBOOK_API_ID = 'social_default_facebook_api_id';
+    public const SETTING_DEFAULT_GOOGLE_API_ID = 'social_default_google_api_id';
+
     public function __construct(
         private int $id,
         private int $serviceId,

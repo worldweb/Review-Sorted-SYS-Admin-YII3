@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Web\SocialConnection\Action;
 
+use App\Domain\Setting\SettingRepositoryInterface;
 use App\Domain\SocialConnection\Api;
 use App\Domain\SocialConnection\SocialConnectionRepositoryInterface;
 use App\Domain\User\UserRepositoryInterface;
@@ -22,6 +23,7 @@ final class GoogleApiDeleteAction
         private TenantContextProviderInterface $tenantContextProvider,
         private SessionInterface $session,
         private ResponseFactoryInterface $responseFactory,
+        private ?SettingRepositoryInterface $settingRepo = null,
     ) {
     }
 
@@ -49,6 +51,12 @@ final class GoogleApiDeleteAction
         }
 
         $flash = new Flash($this->session);
+        $defaultGoogleId = trim((string) ($this->settingRepo?->get(Api::SETTING_DEFAULT_GOOGLE_API_ID) ?? ''));
+        if ($defaultGoogleId !== '' && (int) $defaultGoogleId === $id) {
+            $flash->add('error', 'You cannot delete the Google Project currently selected as the default in Global Settings. Please select another default application first.');
+            return $this->redirect(\App\Environment::url('/settings/google-api'));
+        }
+
         $assigned = $this->connectionRepo->countAssignedPages($id);
         if ($assigned > 0) {
             $flash->add('error', 'You cannot delete this Project that has locations assigned to it.');

@@ -166,13 +166,13 @@ final class ReviewReplyAllAction
                                 'platform' => $platformName,
                             ];
                         } else {
-                            // Case 3 & 4: External succeeded BUT local insert failed (read-only DB)
+                            // Case 3 & 4: External succeeded BUT local database persistence failed
                             $results[$review->getId()] = [
                                 'external_success' => true,
                                 'local_saved' => false,
                                 'status' => 'ACCEPTED_UNSAVED',
                                 'obj_id' => $platformObjId,
-                                'error' => 'Accepted by platform, but local database write was prevented (read-only mode)',
+                                'error' => 'Accepted by platform, but could not be saved to the local database. Please do NOT resend this reply.',
                                 'platform' => $platformName,
                             ];
                         }

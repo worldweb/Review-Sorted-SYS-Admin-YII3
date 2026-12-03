@@ -49,6 +49,14 @@ final class GoogleIndexAction
         $configs = $this->connectionRepo->findGoogleConfigs($context, $pageSize, $offset);
         $pageCount = max(1, (int) ceil($totalCount / $pageSize));
 
+        $resolved = $this->connectionRepo->resolveDefaultApi(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
+        if ($resolved['explicit']) {
+            $defaultApi = $resolved['api'];
+        } else {
+            $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
+            $defaultApi = $apis[0] ?? null;
+        }
+
         $flash = new Flash($this->session);
 
         return $this->viewRenderer
@@ -60,6 +68,7 @@ final class GoogleIndexAction
                 'pageCount' => $pageCount,
                 'pageSize' => $pageSize,
                 'currentUser' => $currentUser,
+                'defaultApi' => $defaultApi,
                 'flash' => $flash,
                 'csrfToken' => $this->csrfToken?->getValue() ?? '',
             ]);

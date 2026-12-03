@@ -301,16 +301,36 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
     {
         $api = null;
         if ($serviceConfig->getApiId() !== null && $serviceConfig->getApiId() > 0) {
-            $api = $this->connectionRepo->findApiById($serviceConfig->getApiId());
+            $candidate = $this->connectionRepo->findApiById($serviceConfig->getApiId());
+            if ($candidate !== null && $candidate->getServiceId() === ServiceConfig::SERVICE_GOOGLE) {
+                $api = $candidate;
+            }
         }
 
-        // Fallback: search available API records configured for Google (service_id = 1)
-        if ($api === null || empty($api->getClientJson())) {
-            $apis = $this->connectionRepo->findApisByService(ServiceConfig::SERVICE_GOOGLE);
-            foreach ($apis as $candidate) {
-                if (!empty($candidate->getClientJson())) {
-                    $api = $candidate;
-                    break;
+        $hasUsableCredentials = static function (?\App\Domain\SocialConnection\Api $candidate): bool {
+            if ($candidate === null) {
+                return false;
+            }
+            if (!empty($candidate->getClientJson())) {
+                return true;
+            }
+            return !empty($candidate->getClientId()) && !empty($candidate->getToken());
+        };
+
+        // Fallback: Global Settings default Google API, then legacy findApisByService()
+        $explicitDefault = false;
+        if (!$hasUsableCredentials($api)) {
+            $resolved = $this->connectionRepo->resolveDefaultApi(ServiceConfig::SERVICE_GOOGLE);
+            $explicitDefault = $resolved['explicit'];
+            if ($explicitDefault) {
+                $api = $resolved['api'];
+            } else {
+                $apis = $this->connectionRepo->findApisByService(ServiceConfig::SERVICE_GOOGLE);
+                foreach ($apis as $candidate) {
+                    if ($hasUsableCredentials($candidate)) {
+                        $api = $candidate;
+                        break;
+                    }
                 }
             }
         }
@@ -340,14 +360,16 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
             ];
         }
 
-        // Tertiary fallback: environment variables
-        $envClientId = (string) ($_ENV['GOOGLE_CLIENT_ID'] ?? getenv('GOOGLE_CLIENT_ID') ?: '');
-        $envClientSecret = (string) ($_ENV['GOOGLE_CLIENT_SECRET'] ?? getenv('GOOGLE_CLIENT_SECRET') ?: '');
-        if ($envClientId !== '' && $envClientSecret !== '') {
-            return [
-                'client_id' => $envClientId,
-                'client_secret' => $envClientSecret,
-            ];
+        // Tertiary fallback: environment variables (only when no explicit invalid Global Settings default)
+        if (!$explicitDefault) {
+            $envClientId = trim(\App\Environment::googleClientId());
+            $envClientSecret = trim(\App\Environment::googleClientSecret());
+            if ($envClientId !== '' && $envClientSecret !== '') {
+                return [
+                    'client_id' => $envClientId,
+                    'client_secret' => $envClientSecret,
+                ];
+            }
         }
 
         return null;

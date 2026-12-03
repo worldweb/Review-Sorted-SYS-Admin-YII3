@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\SocialConnection;
 
+use App\Domain\Setting\SettingRepositoryInterface;
 use App\Security\TenantContextInterface;
 use App\Security\TenantContextProviderInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -14,6 +15,7 @@ final class SocialConnectionRepository implements SocialConnectionRepositoryInte
     public function __construct(
         private ConnectionInterface $db,
         private ?TenantContextProviderInterface $tenantContextProvider = null,
+        private ?SettingRepositoryInterface $settingRepo = null,
     ) {
     }
 
@@ -318,6 +320,51 @@ final class SocialConnectionRepository implements SocialConnectionRepositoryInte
         }
 
         return Api::fromDatabaseRow($row);
+    }
+
+    public function resolveDefaultApi(int $serviceId): array
+    {
+        $settingKey = match ($serviceId) {
+            Api::SERVICE_FACEBOOK => Api::SETTING_DEFAULT_FACEBOOK_API_ID,
+            Api::SERVICE_GOOGLE => Api::SETTING_DEFAULT_GOOGLE_API_ID,
+            default => null,
+        };
+
+        if ($settingKey === null || $this->settingRepo === null) {
+            return ['api' => null, 'explicit' => false, 'error' => null];
+        }
+
+        $rawValue = trim((string) ($this->settingRepo->get($settingKey) ?? ''));
+        if ($rawValue === '') {
+            return ['api' => null, 'explicit' => false, 'error' => null];
+        }
+
+        if (!ctype_digit($rawValue) || (int) $rawValue <= 0) {
+            return [
+                'api' => null,
+                'explicit' => true,
+                'error' => 'The configured default application ID in Global Settings is invalid. Please select a valid default application.',
+            ];
+        }
+
+        $api = $this->findApiById((int) $rawValue);
+        if ($api === null) {
+            return [
+                'api' => null,
+                'explicit' => true,
+                'error' => 'The configured default application in Global Settings no longer exists. Please select a valid default application.',
+            ];
+        }
+
+        if ($api->getServiceId() !== $serviceId) {
+            return [
+                'api' => null,
+                'explicit' => true,
+                'error' => 'The configured default application in Global Settings belongs to a different service. Please select a valid default application.',
+            ];
+        }
+
+        return ['api' => $api, 'explicit' => true, 'error' => null];
     }
 
     public function saveApi(array $data, ?int $id = null): ?int

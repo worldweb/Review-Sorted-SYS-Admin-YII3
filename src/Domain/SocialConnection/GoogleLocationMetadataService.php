@@ -551,16 +551,29 @@ final class GoogleLocationMetadataService
         }
 
         if ($clientId === '' || $clientSecret === '') {
-            $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
-            foreach ($apis as $api) {
-                if (!empty($api->getClientJson())) {
-                    $json = json_decode($api->getClientJson(), true);
+            $resolved = $this->connectionRepo->resolveDefaultApi(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
+            if ($resolved['explicit']) {
+                $defaultApi = $resolved['api'];
+                if ($defaultApi !== null && !empty($defaultApi->getClientJson())) {
+                    $json = json_decode($defaultApi->getClientJson(), true);
                     if (is_array($json)) {
                         $info = $json['web'] ?? $json['installed'] ?? $json;
-                        if (!empty($info['client_id']) && !empty($info['client_secret'])) {
-                            $clientId = (string) $info['client_id'];
-                            $clientSecret = (string) $info['client_secret'];
-                            break;
+                        $clientId = (string) ($info['client_id'] ?? '');
+                        $clientSecret = (string) ($info['client_secret'] ?? '');
+                    }
+                }
+            } else {
+                $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_GOOGLE);
+                foreach ($apis as $api) {
+                    if (!empty($api->getClientJson())) {
+                        $json = json_decode($api->getClientJson(), true);
+                        if (is_array($json)) {
+                            $info = $json['web'] ?? $json['installed'] ?? $json;
+                            if (!empty($info['client_id']) && !empty($info['client_secret'])) {
+                                $clientId = (string) $info['client_id'];
+                                $clientSecret = (string) $info['client_secret'];
+                                break;
+                            }
                         }
                     }
                 }

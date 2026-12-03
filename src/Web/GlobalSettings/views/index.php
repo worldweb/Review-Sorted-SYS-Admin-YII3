@@ -94,6 +94,8 @@ include __DIR__ . '/../../Shared/Components/_page_header.php';
 
                     <?= $this->render('_' . $section, [
                         'settings' => $settings,
+                        'facebookApis' => $facebookApis ?? [],
+                        'googleApis' => $googleApis ?? [],
                     ]) ?>
 
                     <div class="rs-d-flex rs-justify-content-end rs-gap-3 rs-pt-6 rs-mt-6 rs-border-top" style="border-top: 1px solid var(--rs-border, #E2E8F0);">

@@ -73,12 +73,14 @@ final class EmailTemplateUpdateAction
         $flash = new Flash($this->session);
         $errors = [];
         $name = $template->getName();
+        $subject = $template->getSubject() ?? '';
         $text = $template->getText();
         $status = $template->getStatus();
 
         if ($request->getMethod() === 'POST') {
             $body = (array) $request->getParsedBody();
             $name = trim((string) ($body['name'] ?? ''));
+            $subject = trim((string) ($body['subject'] ?? ''));
             $text = trim((string) ($body['text'] ?? ''));
             // If protected, status cannot be deactivated
             $status = $template->isProtected()
@@ -89,12 +91,21 @@ final class EmailTemplateUpdateAction
                 $errors['name'] = 'Template name is required.';
             }
 
+            if (mb_strlen($subject) > 255) {
+                $errors['subject'] = 'Subject line cannot exceed 255 characters.';
+            }
+
             if ($text === '') {
                 $errors['text'] = 'Template body content is required.';
             }
 
             if (empty($errors)) {
-                $updatedTemplate = $template->withUpdated($name, $text, $status);
+                $updatedTemplate = $template->withUpdated(
+                    name: $name,
+                    text: $text,
+                    status: $status,
+                    subject: $subject !== '' ? $subject : null,
+                );
 
                 try {
                     $this->emailRepo->saveTemplate($updatedTemplate);
@@ -112,6 +123,7 @@ final class EmailTemplateUpdateAction
             ->render('template/update', [
                 'template' => $template,
                 'name' => $name,
+                'subject' => $subject,
                 'text' => $text,
                 'status' => $status,
                 'supportedTags' => $this->templateRenderer->getSupportedTags(),

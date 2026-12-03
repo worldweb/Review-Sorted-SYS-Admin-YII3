@@ -301,13 +301,25 @@ final class GoogleCallbackAction
      */
     private function resolveCredentials(?Api $api): ?array
     {
-        // 1. If API provided or in database, check client_json
+        if ($api !== null && $api->getServiceId() !== Api::SERVICE_GOOGLE) {
+            $api = null;
+        }
+
+        // 1. If session API is unavailable, check configured Global Settings default first
         if ($api === null) {
-            $apis = $this->connectionRepo->findApisByService(Api::SERVICE_GOOGLE);
-            foreach ($apis as $candidate) {
-                if (!empty($candidate->getClientJson()) || !empty($candidate->getClientId())) {
-                    $api = $candidate;
-                    break;
+            $resolved = $this->connectionRepo->resolveDefaultApi(Api::SERVICE_GOOGLE);
+            if ($resolved['explicit']) {
+                $api = $resolved['api'];
+                if ($api === null) {
+                    return null;
+                }
+            } else {
+                $apis = $this->connectionRepo->findApisByService(Api::SERVICE_GOOGLE);
+                foreach ($apis as $candidate) {
+                    if (!empty($candidate->getClientJson()) || !empty($candidate->getClientId())) {
+                        $api = $candidate;
+                        break;
+                    }
                 }
             }
         }

@@ -143,9 +143,9 @@ final class ReviewViewAction
                         $flash->set('success', 'Reply sent');
                         return $this->redirect($redirectUrl);
                     } else {
-                        // Case 3 & 4: External API succeeded BUT local database insert failed (e.g. read-only DB)
+                        // Case 3 & 4: External API succeeded BUT local database persistence failed
                         // Report platform acceptance clearly so users do NOT retry and duplicate platform replies
-                        $flash->set('warning', "Reply was successfully accepted by {$platformName} (ID: {$platformObjId}), but could not be saved to the local database because the database connection is currently read-only. Please do NOT resend this reply to avoid creating duplicates.");
+                        $flash->set('warning', "Reply was successfully accepted by {$platformName} (ID: {$platformObjId}), but could not be saved to the local database. Please do NOT resend this reply to avoid creating duplicates.");
                         return $this->redirect($redirectUrl);
                     }
                 }

@@ -6,6 +6,7 @@ namespace App\Domain\Review;
 
 use App\Security\TenantContextInterface;
 use App\Security\TenantContextProviderInterface;
+use Psr\Log\LoggerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Expression\Expression;
 use Yiisoft\Db\Query\Query;
@@ -20,6 +21,7 @@ final class ReviewRepository implements ReviewRepositoryInterface
     public function __construct(
         private ConnectionInterface $db,
         private ?TenantContextProviderInterface $tenantContextProvider = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -443,6 +445,8 @@ final class ReviewRepository implements ReviewRepositoryInterface
 
         $now = time();
         $transaction = $this->db->beginTransaction();
+        $replyId = 0;
+        $createdAt = $now;
         try {
             // Check if reply already exists by obj_id
             $existingRow = (new Query($this->db))
@@ -452,6 +456,9 @@ final class ReviewRepository implements ReviewRepositoryInterface
 
             if ($existingRow !== false && $existingRow !== null) {
                 $replyId = (int) $existingRow['id'];
+                $createdAt = isset($existingRow['created_at']) && $existingRow['created_at'] !== null
+                    ? (int) $existingRow['created_at']
+                    : $now;
                 $this->db->createCommand(
                     'UPDATE {{%review_reply}} SET `reply_text` = :replyText, `reply_date` = :replyDate, `reply_extra` = :replyExtra, `updated_at` = :updatedAt WHERE `id` = :id'
                 )->bindValues([
@@ -490,11 +497,27 @@ final class ReviewRepository implements ReviewRepositoryInterface
             ])->execute();
 
             $transaction->commit();
+        } catch (\Throwable $e) {
+            if ($transaction->isActive()) {
+                $transaction->rollBack();
+            }
+            $this->logger?->error(
+                sprintf(
+                    '[ReviewRepository] Failed to persist review reply locally (review_id=%d, obj_id=%s): %s',
+                    $reviewId,
+                    $objId,
+                    $e->getMessage()
+                ),
+                ['exception' => $e]
+            );
+            return null;
+        }
 
+        try {
             $createdRow = (new Query($this->db))
                 ->select([
                     'rr.*',
-                    'user_name' => 'u.username',
+                    'user_name' => 'u.name',
                     'service_config_label' => 'sc.label',
                 ])
                 ->from(['rr' => '{{%review_reply}}'])
@@ -503,11 +526,40 @@ final class ReviewRepository implements ReviewRepositoryInterface
                 ->where(['rr.id' => $replyId])
                 ->one();
 
-            return ($createdRow !== false && $createdRow !== null) ? ReviewReply::fromDatabaseRow($createdRow) : null;
+            if ($createdRow !== false && $createdRow !== null) {
+                return ReviewReply::fromDatabaseRow($createdRow);
+            }
         } catch (\Throwable $e) {
-            $transaction->rollBack();
-            return null;
+            $this->logger?->warning(
+                sprintf(
+                    '[ReviewRepository] Reply committed (reply_id=%d, review_id=%d, obj_id=%s) but post-commit hydration failed: %s',
+                    $replyId,
+                    $reviewId,
+                    $objId,
+                    $e->getMessage()
+                ),
+                ['exception' => $e]
+            );
         }
+
+        // Fallback: construct entity from already-persisted data after successful commit
+        return new ReviewReply(
+            id: $replyId,
+            accountId: $review->getAccountId(),
+            userId: $userId,
+            serviceConfigId: $review->getServiceConfigId(),
+            reviewId: $reviewId,
+            objId: $objId,
+            customerId: null,
+            customerName: null,
+            replyText: $message,
+            replyDate: $replyDate,
+            replyExtra: $replyExtra,
+            createdAt: $createdAt,
+            updatedAt: $now,
+            userName: null,
+            serviceConfigLabel: $review->getServiceConfigLabel(),
+        );
     }
 
     public function findReviewsByIds(array $ids, ?TenantContextInterface $context = null): array

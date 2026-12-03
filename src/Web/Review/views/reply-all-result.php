@@ -70,7 +70,7 @@ $unsavedCount = $platformAcceptedCount - $localSavedCount;
     <?php if ($unsavedCount > 0): ?>
         <div class="rs-alert rs-alert--warning rs-mb-5" role="alert" style="border-left: 4px solid var(--rs-warning, #f59e0b);">
             <div class="rs-alert__content">
-                <strong>Attention:</strong> <?= $unsavedCount ?> <?= $unsavedCount === 1 ? 'reply was' : 'replies were' ?> successfully accepted by the external platform, but could not be recorded in the local database because the database connection is currently read-only. <strong>Please do NOT resend these reviews</strong>, as the replies are already live on the platform.
+                <strong>Attention:</strong> <?= $unsavedCount ?> <?= $unsavedCount === 1 ? 'reply was' : 'replies were' ?> successfully accepted by the external platform, but could not be recorded in the local database. <strong>Please do NOT resend these reviews</strong>, as the replies are already live on the platform.
             </div>
         </div>
     <?php endif; ?>

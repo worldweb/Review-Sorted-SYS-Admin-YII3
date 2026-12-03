@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Web\SocialConnection\Action;
 
+use App\Domain\Setting\SettingRepositoryInterface;
 use App\Domain\SocialConnection\Api;
 use App\Domain\SocialConnection\SocialConnectionRepositoryInterface;
 use App\Domain\User\UserRepositoryInterface;
@@ -22,6 +23,7 @@ final class FacebookApiDeleteAction
         private TenantContextProviderInterface $tenantContextProvider,
         private SessionInterface $session,
         private ResponseFactoryInterface $responseFactory,
+        private ?SettingRepositoryInterface $settingRepo = null,
     ) {
     }
 
@@ -49,6 +51,12 @@ final class FacebookApiDeleteAction
         }
 
         $flash = new Flash($this->session);
+        $defaultFbId = trim((string) ($this->settingRepo?->get(Api::SETTING_DEFAULT_FACEBOOK_API_ID) ?? ''));
+        if ($defaultFbId !== '' && (int) $defaultFbId === $id) {
+            $flash->add('error', 'You cannot delete the Facebook App currently selected as the default in Global Settings. Please select another default application first.');
+            return $this->redirect(\App\Environment::url('/settings/facebook-api'));
+        }
+
         $assigned = $this->connectionRepo->countAssignedPages($id);
         if ($assigned > 0) {
             $flash->add('error', 'You cannot delete this App that has pages assigned to it.');

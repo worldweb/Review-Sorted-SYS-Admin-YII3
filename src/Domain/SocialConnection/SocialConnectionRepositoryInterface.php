@@ -87,6 +87,13 @@ interface SocialConnectionRepositoryInterface
     public function findApiById(int $id): ?Api;
 
     /**
+     * Resolves the explicitly configured default API record for the given service from Global Settings.
+     *
+     * @return array{api: ?Api, explicit: bool, error: ?string}
+     */
+    public function resolveDefaultApi(int $serviceId): array;
+
+    /**
      * @param array<string, mixed> $data
      */
     public function saveApi(array $data, ?int $id = null): ?int;

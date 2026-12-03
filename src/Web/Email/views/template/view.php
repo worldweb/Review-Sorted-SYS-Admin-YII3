@@ -52,6 +52,10 @@ $this->setTitle($template->getName());
                     <span class="mod-meta-value rs-font-semibold"><?= Html::encode($template->getName()) ?></span>
                 </div>
                 <div class="mod-meta-item">
+                    <span class="mod-meta-label rs-text-muted" style="font-size: 12px; display: block; margin-bottom: 4px;">Subject Line</span>
+                    <span class="mod-meta-value"><?= ($template->getSubject() !== null && $template->getSubject() !== '') ? Html::encode($template->getSubject()) : '—' ?></span>
+                </div>
+                <div class="mod-meta-item">
                     <span class="mod-meta-label rs-text-muted" style="font-size: 12px; display: block; margin-bottom: 4px;">Status</span>
                     <div>
                         <span class="rs-badge <?= $template->isActive() ? 'rs-badge--success' : 'rs-badge--danger' ?>">

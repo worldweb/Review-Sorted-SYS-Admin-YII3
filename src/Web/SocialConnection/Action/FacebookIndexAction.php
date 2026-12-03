@@ -49,8 +49,13 @@ final class FacebookIndexAction
         $configs = $this->connectionRepo->findFacebookConfigs($context, $pageSize, $offset);
         $pageCount = max(1, (int) ceil($totalCount / $pageSize));
 
-        $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_FACEBOOK);
-        $api = $apis[0] ?? null;
+        $resolved = $this->connectionRepo->resolveDefaultApi(\App\Domain\SocialConnection\Api::SERVICE_FACEBOOK);
+        if ($resolved['explicit']) {
+            $api = $resolved['api'];
+        } else {
+            $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_FACEBOOK);
+            $api = $apis[0] ?? null;
+        }
 
         $flash = new Flash($this->session);
 

@@ -438,7 +438,7 @@ final class Environment
     public static function facebookRedirectUri(): string
     {
         $uri = trim((string) (self::$values['FACEBOOK_REDIRECT_URI'] ?? ''));
-        return $uri !== '' ? $uri : self::url('/settings/facebook/callback');
+        return $uri !== '' ? $uri : self::absoluteUrl('/settings/facebook/callback');
     }
 
     public static function googleClientId(): string
@@ -454,7 +454,22 @@ final class Environment
     public static function googleRedirectUri(): string
     {
         $uri = trim((string) (self::$values['GOOGLE_REDIRECT_URI'] ?? ''));
-        return $uri !== '' ? $uri : self::url('/settings/google/callback');
+        return $uri !== '' ? $uri : self::absoluteUrl('/settings/google/callback');
+    }
+
+    private static function absoluteUrl(string $path): string
+    {
+        $relative = self::url($path);
+        $appUrl = rtrim(self::appUrl(), '/');
+        if ($appUrl === '') {
+            return $relative;
+        }
+        $base = self::appBasePath();
+        $appPath = rtrim((string) (parse_url($appUrl, PHP_URL_PATH) ?? ''), '/');
+        if ($base !== '' && $appPath !== '' && str_ends_with($appPath, $base)) {
+            $appUrl = substr($appUrl, 0, -strlen($base));
+        }
+        return rtrim($appUrl, '/') . $relative;
     }
 
     // Mailgun

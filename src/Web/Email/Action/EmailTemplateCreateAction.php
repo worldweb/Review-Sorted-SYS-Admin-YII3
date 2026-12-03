@@ -55,6 +55,7 @@ final class EmailTemplateCreateAction
         $flash = new Flash($this->session);
         $errors = [];
         $name = '';
+        $subject = '';
         $text = '';
         $status = EmailTemplate::STATUS_ACTIVE;
         $targetAccountId = $context->getScopedAccountId() ?? ($context->getAccountId() ?? $currentUser->getAccountId());
@@ -62,6 +63,7 @@ final class EmailTemplateCreateAction
         if ($request->getMethod() === 'POST') {
             $body = (array) $request->getParsedBody();
             $name = trim((string) ($body['name'] ?? ''));
+            $subject = trim((string) ($body['subject'] ?? ''));
             $text = trim((string) ($body['text'] ?? ''));
             $status = isset($body['status']) ? (int) $body['status'] : EmailTemplate::STATUS_ACTIVE;
 
@@ -71,6 +73,10 @@ final class EmailTemplateCreateAction
 
             if ($name === '') {
                 $errors['name'] = 'Template name is required.';
+            }
+
+            if (mb_strlen($subject) > 255) {
+                $errors['subject'] = 'Subject line cannot exceed 255 characters.';
             }
 
             if ($text === '') {
@@ -83,6 +89,7 @@ final class EmailTemplateCreateAction
                     text: $text,
                     accountId: $targetAccountId,
                     status: $status,
+                    subject: $subject !== '' ? $subject : null,
                 );
 
                 try {
@@ -105,6 +112,7 @@ final class EmailTemplateCreateAction
             ->withViewPath('@src/Web/Email/views')
             ->render('template/create', [
                 'name' => $name,
+                'subject' => $subject,
                 'text' => $text,
                 'status' => $status,
                 'targetAccountId' => $targetAccountId,

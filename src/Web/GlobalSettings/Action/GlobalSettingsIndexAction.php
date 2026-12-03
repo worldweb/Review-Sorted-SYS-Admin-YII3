@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Web\GlobalSettings\Action;
 
 use App\Domain\Setting\SettingRepositoryInterface;
+use App\Domain\SocialConnection\Api;
+use App\Domain\SocialConnection\SocialConnectionRepositoryInterface;
 use App\Domain\User\UserRepositoryInterface;
 use App\Infrastructure\Persistence\Migration\MigrationSyncService;
 use App\Infrastructure\Persistence\Schema\DatabaseHealthService;
@@ -33,6 +35,7 @@ final class GlobalSettingsIndexAction
         private ?DatabaseHealthService $dbHealthService = null,
         private ?MigrationSyncService $migrationSyncService = null,
         private ?SchemaSynchronizationService $schemaSyncService = null,
+        private ?SocialConnectionRepositoryInterface $connectionRepo = null,
     ) {
     }
 
@@ -133,6 +136,42 @@ final class GlobalSettingsIndexAction
 
             // Handle General/Security Settings Save
             $settingsData = (array) ($post['settings'] ?? []);
+
+            // Validate default OAuth application selections before persisting any settings
+            $defaultAppChecks = [
+                Api::SETTING_DEFAULT_FACEBOOK_API_ID => [
+                    'serviceId' => Api::SERVICE_FACEBOOK,
+                    'label' => 'Default Facebook Application',
+                ],
+                Api::SETTING_DEFAULT_GOOGLE_API_ID => [
+                    'serviceId' => Api::SERVICE_GOOGLE,
+                    'label' => 'Default Google Application',
+                ],
+            ];
+            foreach ($defaultAppChecks as $settingKey => $meta) {
+                if (!array_key_exists($settingKey, $settingsData)) {
+                    continue;
+                }
+                $rawId = trim((string) $settingsData[$settingKey]);
+                $settingsData[$settingKey] = $rawId;
+                if ($rawId === '') {
+                    continue;
+                }
+                if (!ctype_digit($rawId) || (int) $rawId <= 0) {
+                    $flash->set('error', sprintf('%s: Invalid application ID selected.', $meta['label']));
+                    return $this->redirect(\App\Environment::url('/global-settings?section=' . urlencode($section)));
+                }
+                $apiRecord = $this->connectionRepo?->findApiById((int) $rawId);
+                if ($apiRecord === null) {
+                    $flash->set('error', sprintf('%s: The selected application no longer exists.', $meta['label']));
+                    return $this->redirect(\App\Environment::url('/global-settings?section=' . urlencode($section)));
+                }
+                if ($apiRecord->getServiceId() !== $meta['serviceId']) {
+                    $flash->set('error', sprintf('%s: The selected application does not belong to the required platform.', $meta['label']));
+                    return $this->redirect(\App\Environment::url('/global-settings?section=' . urlencode($section)));
+                }
+            }
+
             $allSuccess = true;
             foreach ($settingsData as $key => $val) {
                 if (!$this->settingRepo->set((string) $key, (string) $val)) {
@@ -152,6 +191,13 @@ final class GlobalSettingsIndexAction
         $allSettings = $this->settingRepo->getAll();
         $roleMatrix = $this->rolePermissionService->getRoleMatrix($targetRole);
         $roleOptions = RolePermissionService::getEditableRoleOptions();
+
+        $facebookApis = [];
+        $googleApis = [];
+        if ($section === 'general' && $this->connectionRepo !== null) {
+            $facebookApis = $this->connectionRepo->findApisByService(Api::SERVICE_FACEBOOK);
+            $googleApis = $this->connectionRepo->findApisByService(Api::SERVICE_GOOGLE);
+        }
 
         $dbHealth = [];
         $schemaReport = [];
@@ -189,6 +235,8 @@ final class GlobalSettingsIndexAction
                 'migrationStatus' => $migrationStatus,
                 'syncPlan' => $syncPlan,
                 'lastExecutionReport' => $lastExecutionReport,
+                'facebookApis' => $facebookApis,
+                'googleApis' => $googleApis,
             ]);
     }
 

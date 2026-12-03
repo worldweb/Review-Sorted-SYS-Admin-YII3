@@ -54,7 +54,7 @@ $this->setTitle('Send E-mail Campaign');
 
 <!-- Hidden template bodies for JS template content populator -->
 <?php foreach ($templates as $template): ?>
-    <div id="tpl-<?= $template->getId() ?>" style="display:none"><?= $template->getText() ?></div>
+    <div id="tpl-<?= $template->getId() ?>" data-subject="<?= Html::encode($template->getSubject() ?? '') ?>" style="display:none"><?= $template->getText() ?></div>
 <?php endforeach; ?>
 
 <div class="rs-email-send">
@@ -376,6 +376,13 @@ $this->setTitle('Send E-mail Campaign');
         if (!templateId) return;
         const div = document.getElementById('tpl-' + templateId);
         if (!div) return;
+
+        const subjectInput = document.getElementById('campaign-subject');
+        if (subjectInput) {
+            const templateSubject = div.getAttribute('data-subject') ?? '';
+            subjectInput.value = templateSubject;
+        }
+
         const content = div.innerHTML;
         if (window.tinymce && tinymce.get('campaign-message')) {
             tinymce.get('campaign-message').setContent(content);

@@ -27,6 +27,7 @@ final class EmailTemplate
         private int $status,
         private ?int $createdAt = null,
         private ?int $updatedAt = null,
+        private ?string $subject = null,
     ) {
     }
 
@@ -45,6 +46,7 @@ final class EmailTemplate
             status: (int) ($row['status'] ?? self::STATUS_ACTIVE),
             createdAt: isset($row['created_at']) && (int) $row['created_at'] > 0 ? (int) $row['created_at'] : null,
             updatedAt: isset($row['updated_at']) && (int) $row['updated_at'] > 0 ? (int) $row['updated_at'] : null,
+            subject: isset($row['subject']) && trim((string) $row['subject']) !== '' ? (string) $row['subject'] : null,
         );
     }
 
@@ -66,6 +68,11 @@ final class EmailTemplate
     public function getName(): string
     {
         return $this->name;
+    }
+
+    public function getSubject(): ?string
+    {
+        return $this->subject;
     }
 
     public function getText(): string
@@ -103,8 +110,9 @@ final class EmailTemplate
         return $this->updatedAt;
     }
 
-    public function withUpdated(string $name, string $text, int $status): self
+    public function withUpdated(string $name, string $text, int $status, ?string $subject = null): self
     {
+        $normalizedSubject = $subject !== null && trim($subject) !== '' ? trim($subject) : null;
         return new self(
             id: $this->id,
             accountId: $this->accountId,
@@ -115,16 +123,18 @@ final class EmailTemplate
             status: $status,
             createdAt: $this->createdAt,
             updatedAt: time(),
+            subject: $normalizedSubject,
         );
     }
 
-    public static function createCustom(string $name, string $text, ?int $accountId, int $status = self::STATUS_ACTIVE): self
+    public static function createCustom(string $name, string $text, ?int $accountId, int $status = self::STATUS_ACTIVE, ?string $subject = null): self
     {
         $slug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', $name) ?? '', '-'));
         if ($slug === '') {
             $slug = 'custom-template-' . time();
         }
         $now = time();
+        $normalizedSubject = $subject !== null && trim($subject) !== '' ? trim($subject) : null;
         return new self(
             id: 0,
             accountId: $accountId,
@@ -135,6 +145,7 @@ final class EmailTemplate
             status: $status,
             createdAt: $now,
             updatedAt: $now,
+            subject: $normalizedSubject,
         );
     }
 

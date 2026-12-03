@@ -339,10 +339,13 @@ final class EmailRepository implements EmailRepositoryInterface
     public function saveTemplate(EmailTemplate $template): int
     {
         $now = time();
+        $subject = $template->getSubject();
+        $normalizedSubject = ($subject !== null && trim($subject) !== '') ? trim($subject) : null;
         $params = [
             ':accountId' => $template->getAccountId(),
             ':slug' => $template->getSlug(),
             ':name' => $template->getName(),
+            ':subject' => $normalizedSubject,
             ':text' => $template->getText(),
             ':protected' => $template->getProtected(),
             ':status' => $template->getStatus(),
@@ -351,14 +354,14 @@ final class EmailRepository implements EmailRepositoryInterface
 
         if ($template->getId() > 0) {
             $this->db->createCommand(
-                'UPDATE {{%email_template}} SET account_id = :accountId, slug = :slug, name = :name, text = :text, protected = :protected, status = :status, updated_at = :updatedAt WHERE id = :id',
+                'UPDATE {{%email_template}} SET account_id = :accountId, slug = :slug, name = :name, subject = :subject, text = :text, protected = :protected, status = :status, updated_at = :updatedAt WHERE id = :id',
                 array_merge($params, [':id' => $template->getId()])
             )->execute();
             return $template->getId();
         }
 
         $this->db->createCommand(
-            'INSERT INTO {{%email_template}} (account_id, slug, name, text, protected, status, created_at, updated_at) VALUES (:accountId, :slug, :name, :text, :protected, :status, :createdAt, :updatedAt)',
+            'INSERT INTO {{%email_template}} (account_id, slug, name, subject, text, protected, status, created_at, updated_at) VALUES (:accountId, :slug, :name, :subject, :text, :protected, :status, :createdAt, :updatedAt)',
             array_merge($params, [':createdAt' => $now])
         )->execute();
 

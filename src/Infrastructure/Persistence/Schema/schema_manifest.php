@@ -2458,6 +2458,18 @@ return array (
         'autoIncrement' => false,
         'unsigned' => false,
       ),
+      'subject' => 
+      array (
+        'type' => 'string',
+        'dbType' => 'varchar(255)',
+        'phpType' => 'string',
+        'size' => 255,
+        'scale' => NULL,
+        'allowNull' => true,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
       'text' => 
       array (
         'type' => 'text',
@@ -6419,6 +6431,18 @@ return array (
         'size' => 255,
         'scale' => NULL,
         'allowNull' => false,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'subject' => 
+      array (
+        'type' => 'string',
+        'dbType' => 'varchar(255)',
+        'phpType' => 'string',
+        'size' => 255,
+        'scale' => NULL,
+        'allowNull' => true,
         'defaultValue' => NULL,
         'autoIncrement' => false,
         'unsigned' => false,

@@ -81,12 +81,24 @@ final class FacebookCallbackAction
         $this->session->remove('oauth_api_id_facebook');
 
         $api = $apiId > 0 ? $this->connectionRepo->findApiById($apiId) : null;
+        if ($api !== null && $api->getServiceId() !== Api::SERVICE_FACEBOOK) {
+            $api = null;
+        }
         if ($api === null) {
-            $apis = $this->connectionRepo->findApisByService(Api::SERVICE_FACEBOOK);
-            foreach ($apis as $candidate) {
-                if (!empty($candidate->getClientId())) {
-                    $api = $candidate;
-                    break;
+            $resolved = $this->connectionRepo->resolveDefaultApi(Api::SERVICE_FACEBOOK);
+            if ($resolved['explicit']) {
+                $api = $resolved['api'];
+                if ($api === null) {
+                    $flash->set('error', $resolved['error'] ?? 'Configured default Facebook Application is invalid.');
+                    return $this->redirect(\App\Environment::url('/settings/facebook'));
+                }
+            } else {
+                $apis = $this->connectionRepo->findApisByService(Api::SERVICE_FACEBOOK);
+                foreach ($apis as $candidate) {
+                    if (!empty($candidate->getClientId())) {
+                        $api = $candidate;
+                        break;
+                    }
                 }
             }
         }

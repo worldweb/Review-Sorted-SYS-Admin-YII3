@@ -79,6 +79,22 @@ $isProtected = $template?->isProtected() ?? false;
                         </div>
                     </div>
 
+                    <div class="rs-form-group" style="margin-bottom: var(--rs-space-4, 16px);">
+                        <label class="rs-form-label" for="template-subject">Subject Line</label>
+                        <input
+                            type="text"
+                            name="subject"
+                            id="template-subject"
+                            value="<?= Html::encode($subject ?? '') ?>"
+                            maxlength="255"
+                            class="rs-input <?= isset($errors['subject']) ? 'rs-input--error' : '' ?>"
+                            placeholder="Optional default email subject line (e.g. We value your feedback!)"
+                        />
+                        <?php if (isset($errors['subject'])): ?>
+                            <span class="rs-text-danger" style="font-size: 12px;"><?= Html::encode($errors['subject']) ?></span>
+                        <?php endif; ?>
+                    </div>
+
                     <div class="rs-form-group rs-mt-4">
                         <label class="rs-form-label" for="template-text">Template HTML Body *</label>
                         <p class="rs-text-muted" style="font-size: 12px; margin-bottom: 8px;">

@@ -33,13 +33,26 @@ final class FacebookSetupAction
 
         $flash = new Flash($this->session);
 
-        // 1. Resolve Facebook App credentials
-        $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_FACEBOOK);
+        // 1. Resolve Facebook App credentials (Global Settings default -> legacy fallback -> Environment)
+        $resolved = $this->connectionRepo->resolveDefaultApi(\App\Domain\SocialConnection\Api::SERVICE_FACEBOOK);
         $api = null;
-        foreach ($apis as $candidate) {
-            if (!empty($candidate->getClientId())) {
-                $api = $candidate;
-                break;
+        if ($resolved['explicit']) {
+            $api = $resolved['api'];
+            if ($api === null) {
+                $flash->set('error', $resolved['error'] ?? 'Configured default Facebook Application is invalid.');
+                return $this->redirect(\App\Environment::url('/settings/facebook'));
+            }
+            if (trim((string) $api->getClientId()) === '' || trim((string) $api->getApiKey()) === '') {
+                $flash->set('error', 'The configured default Facebook Application is missing its App ID or App Secret. Please update it or select another default in Global Settings.');
+                return $this->redirect(\App\Environment::url('/settings/facebook'));
+            }
+        } else {
+            $apis = $this->connectionRepo->findApisByService(\App\Domain\SocialConnection\Api::SERVICE_FACEBOOK);
+            foreach ($apis as $candidate) {
+                if (!empty($candidate->getClientId())) {
+                    $api = $candidate;
+                    break;
+                }
             }
         }
 
