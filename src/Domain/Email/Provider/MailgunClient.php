@@ -18,7 +18,7 @@ final class MailgunClient implements MailgunClientInterface
         private string $apiKey = '',
         private string $domain = 'reviewssorted.com',
         private string $endpoint = 'https://api.eu.mailgun.net',
-        private string $defaultFrom = 'noreply@reviewssorted.com',
+        private string $defaultFrom = 'leaveareview@reviewssorted.com',
         private bool $enabled = false,
         private ?LoggerInterface $logger = null,
     ) {

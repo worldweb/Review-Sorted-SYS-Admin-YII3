@@ -110,7 +110,7 @@ return [
         $apiKey = trim(\App\Environment::mailgunApiKey());
         $domain = \App\Environment::mailgunDomain();
         $endpoint = \App\Environment::mailgunEndpoint();
-        $defaultFrom = (string) \App\Environment::get('MAIL_FROM_ADDRESS', 'noreply@reviewssorted.com');
+        $defaultFrom = (string) \App\Environment::get('MAIL_FROM_ADDRESS', 'leaveareview@reviewssorted.com');
         $isConfigured = $apiKey !== '' && $apiKey !== 'disabled';
 
         return new \App\Domain\Email\Provider\MailgunClient(

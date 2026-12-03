@@ -8,6 +8,7 @@ use App\Domain\SocialPost\DTO\DispatchOutcome;
 use App\Domain\SocialPost\DTO\PlatformDispatchResult;
 use App\Domain\SocialPost\SocialPostDestination;
 use App\Domain\SocialPost\SocialPostRepositoryInterface;
+use App\Security\TenantContext;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -50,8 +51,12 @@ final class SocialPostingService implements SocialPostingServiceInterface
             );
         }
 
-        // 2. Fetch parent post
-        $post = $this->postRepo->findById($destination->getSocialPostId());
+        // 2. Fetch parent post (use explicit unrestricted system context so CLI/queue workers
+        //    do not resolve to TenantContext::guest() and return null)
+        $post = $this->postRepo->findById(
+            $destination->getSocialPostId(),
+            TenantContext::unrestricted()
+        );
         if ($post === null) {
             $errorMsg = sprintf('Parent social post #%d not found.', $destination->getSocialPostId());
             $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: false);
@@ -104,18 +109,20 @@ final class SocialPostingService implements SocialPostingServiceInterface
 
         $fenced = $this->postRepo->markDestinationPublished($destId, $remotePostId, $lockTime);
         if (!$fenced) {
-            $this->logger?->warning(sprintf(
-                '[SocialPostingService] Destination #%d: Published remotely (ID: %s) but local DB lock expired or was superseded.',
-                $destId,
+            $ambiguousMsg = sprintf(
+                'Ambiguous delivery: Published remotely (ID: %s) but local DB lock expired or was superseded before status could be saved.',
                 $remotePostId
-            ));
-        } else {
-            $this->logger?->info(sprintf(
-                '[SocialPostingService] Destination #%d successfully published (Remote ID: %s).',
-                $destId,
-                $remotePostId
-            ));
+            );
+            $this->logger?->warning(sprintf('[SocialPostingService] Destination #%d: %s', $destId, $ambiguousMsg));
+
+            return PlatformDispatchResult::ambiguousFailure($ambiguousMsg);
         }
+
+        $this->logger?->info(sprintf(
+            '[SocialPostingService] Destination #%d successfully published (Remote ID: %s).',
+            $destId,
+            $remotePostId
+        ));
 
         return $result;
     }

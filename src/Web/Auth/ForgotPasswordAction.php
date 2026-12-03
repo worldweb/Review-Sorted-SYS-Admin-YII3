@@ -104,8 +104,10 @@ final class ForgotPasswordAction
                     ];
 
                     $htmlBody = $this->renderEmailBody($emailData);
-                    $from = $this->settingRepo->get('email_system_from_email')
-                        ?? \App\Environment::string('MAIL_FROM_ADDRESS', 'noreply@reviewssorted.com');
+                    $configuredFrom = trim((string) ($this->settingRepo->get('email_system_from_email') ?? ''));
+                    $from = $configuredFrom !== ''
+                        ? $configuredFrom
+                        : (string) \App\Environment::get('MAIL_FROM_ADDRESS', 'leaveareview@reviewssorted.com');
                     $subject = "Reset Your Password — {$appName}";
 
                     try {

@@ -12,7 +12,7 @@ use Yiisoft\Html\Html;
  */
 $appName = $settings['branding_app_name'] ?? $settings['general.platform_name'] ?? 'Reviews Sorted';
 $supportEmail = $settings['branding_support_email'] ?? $settings['general.support_email'] ?? 'support@sortedreviews.com';
-$fromEmail = $settings['email_system_from_email'] ?? 'feedback@reviewssorted.com';
+$fromEmail = $settings['email_system_from_email'] ?? 'leaveareview@reviewssorted.com';
 
 $facebookApis = $facebookApis ?? [];
 $googleApis = $googleApis ?? [];

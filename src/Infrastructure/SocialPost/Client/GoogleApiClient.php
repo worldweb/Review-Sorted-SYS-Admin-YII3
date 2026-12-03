@@ -74,6 +74,34 @@ final class GoogleApiClient implements GoogleApiClientInterface
         }
     }
 
+    public function getLocalPost(string $localPostName, string $accessToken): array
+    {
+        $url = self::GOOGLE_API_BASE . trim($localPostName, '/');
+
+        $this->logger->debug(sprintf(
+            '[GoogleApiClient] Retrieving Local Post "%s"',
+            $this->sanitizeUrl($url)
+        ));
+
+        try {
+            $response = $this->httpClient->request('GET', $url, [
+                'headers' => [
+                    'Authorization' => 'Bearer ' . $accessToken,
+                    'Accept' => 'application/json',
+                ],
+            ]);
+
+            return $this->parseResponse($response);
+        } catch (RequestException $e) {
+            throw $this->handleRequestException($e, isAmbiguousPossible: false);
+        } catch (Throwable $e) {
+            if ($e instanceof GoogleApiClientException) {
+                throw $e;
+            }
+            throw new GoogleApiClientException($this->sanitizeMessage($e->getMessage()), 0, $e);
+        }
+    }
+
     public function refreshToken(string $refreshToken, string $clientId, string $clientSecret): array
     {
         $this->logger->debug('[GoogleApiClient] Requesting OAuth access token refresh from Google token endpoint.');

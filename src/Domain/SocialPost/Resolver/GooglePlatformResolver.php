@@ -261,8 +261,79 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
                 );
             }
 
+            $state = strtoupper(trim((string) ($response['state'] ?? '')));
+            if ($state === 'PROCESSING') {
+                try {
+                    $verified = $this->googleClient->getLocalPost($remoteId, $accessToken);
+                    $response = $verified;
+                    $state = strtoupper(trim((string) ($verified['state'] ?? $state)));
+                } catch (Throwable $verifyErr) {
+                    $this->logger?->warning(sprintf(
+                        '[GooglePlatformResolver] Destination #%d post %s is PROCESSING; state verification lookup failed: %s',
+                        $destId,
+                        $remoteId,
+                        $verifyErr->getMessage()
+                    ));
+                }
+            }
+
+            if ($state === 'REJECTED') {
+                $this->logger?->warning(sprintf(
+                    '[GooglePlatformResolver] Destination #%d rejected by Google Business Profile %s (Remote ID: %s, state: REJECTED)',
+                    $destId,
+                    $parent,
+                    $remoteId
+                ));
+
+                return PlatformDispatchResult::permanentFailure(
+                    sprintf(
+                        'Google Business Profile rejected the post (Resource: %s, state: REJECTED). Please review Google Business Profile content and media policies.',
+                        $remoteId
+                    ),
+                    200,
+                    $response
+                );
+            }
+
+            if ($state === 'PROCESSING') {
+                $this->logger?->warning(sprintf(
+                    '[GooglePlatformResolver] Destination #%d accepted by Google Business Profile %s (Remote ID: %s, state: PROCESSING — visibility not yet confirmed)',
+                    $destId,
+                    $parent,
+                    $remoteId
+                ));
+
+                return PlatformDispatchResult::ambiguousFailure(
+                    sprintf(
+                        'Ambiguous delivery: Google Business Profile created post (%s) in PROCESSING state; public visibility is not yet confirmed.',
+                        $remoteId
+                    ),
+                    200
+                );
+            }
+
+            if ($state !== 'LIVE') {
+                $stateLabel = $state !== '' ? $state : 'MISSING';
+                $this->logger?->warning(sprintf(
+                    '[GooglePlatformResolver] Destination #%d created on Google Business Profile %s (Remote ID: %s) with unconfirmed state: %s',
+                    $destId,
+                    $parent,
+                    $remoteId,
+                    $stateLabel
+                ));
+
+                return PlatformDispatchResult::ambiguousFailure(
+                    sprintf(
+                        'Ambiguous delivery: Google Business Profile created post (%s) with unconfirmed state (%s).',
+                        $remoteId,
+                        $stateLabel
+                    ),
+                    200
+                );
+            }
+
             $this->logger?->info(sprintf(
-                '[GooglePlatformResolver] Successfully published destination #%d to Google Business Profile %s (Remote ID: %s)',
+                '[GooglePlatformResolver] Successfully published destination #%d to Google Business Profile %s (Remote ID: %s, state: LIVE)',
                 $destId,
                 $parent,
                 $remoteId

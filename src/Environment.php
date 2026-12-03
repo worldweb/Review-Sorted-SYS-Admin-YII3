@@ -63,7 +63,7 @@ final class Environment
         self::setString('MAIL_USERNAME', '');
         self::setString('MAIL_PASSWORD', '');
         self::setString('MAIL_ENCRYPTION', 'tls');
-        self::setString('MAIL_FROM_ADDRESS', 'noreply@reviewssorted.com');
+        self::setString('MAIL_FROM_ADDRESS', 'leaveareview@reviewssorted.com');
         self::setString('MAIL_FROM_NAME', 'Reviews Sorted');
         self::setBoolean('MAILGUN_ENABLED', false);
         self::setString('MAILGUN_API_KEY', '');

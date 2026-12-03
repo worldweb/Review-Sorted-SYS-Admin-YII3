@@ -25,6 +25,17 @@ interface GoogleApiClientInterface
     public function createLocalPost(string $parent, array $postData, string $accessToken): array;
 
     /**
+     * Retrieves an existing Local Post by resource name to inspect its current publishing state.
+     *
+     * @param string $localPostName Full resource name (e.g. 'accounts/{acc}/locations/{loc}/localPosts/{post}')
+     * @param string $accessToken Valid OAuth access token
+     * @return array<string, mixed> Decoded LocalPost resource JSON
+     * @throws GoogleApiException On confirmed Google API error response (HTTP 4xx/5xx)
+     * @throws GoogleNetworkException On transport, timeout, or network connection failures
+     */
+    public function getLocalPost(string $localPostName, string $accessToken): array;
+
+    /**
      * Refreshes an expired OAuth access token using Google's OAuth2 token endpoint.
      *
      * @param string $refreshToken OAuth refresh token

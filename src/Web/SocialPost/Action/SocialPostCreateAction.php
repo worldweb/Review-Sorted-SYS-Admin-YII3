@@ -404,7 +404,10 @@ final class SocialPostCreateAction
                     ], $destinationsToInsert, $context);
 
                     if ($createdId !== null) {
-                        $flash->set('success', 'Social post created and scheduled successfully!');
+                        $successMsg = $postType === 'immediate'
+                            ? 'Social post queued for immediate publishing. Delivery status will update once processed by the queue worker.'
+                            : 'Social post created and scheduled successfully!';
+                        $flash->set('success', $successMsg);
                         return $this->redirect(\App\Environment::url('/social-post/view?id=' . $createdId));
                     }
 
