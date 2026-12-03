@@ -72,12 +72,17 @@ final class UserListAction
         $canAddAccountAdmin = $currentUser->isAdmin();
 
         $canAddWorker = false;
-        if ($currentUser->isAccountAdmin()) {
-            $accId = $context->getAccountId() ?? $currentUser->getAccountId();
-            if ($accId !== null) {
-                $account = $this->accountRepo->findById($accId, $context);
-                if ($account !== null && $account->getMaxUsers() > $total) {
-                    $canAddWorker = true;
+        if ($this->accessDecision->canCreateUserRole($context, User::ROLE_WORKER)) {
+            if ($context->isUnrestricted()) {
+                $canAddWorker = true;
+            } else {
+                $accId = $context->getAccountId() ?? $currentUser->getAccountId();
+                if ($accId !== null && $accId > 0) {
+                    $account = $this->accountRepo->findById($accId, $context);
+                    $usedSeats = $this->userRepo->countByAccountId($accId, $context);
+                    if ($account !== null && $account->getMaxUsers() > $usedSeats) {
+                        $canAddWorker = true;
+                    }
                 }
             }
         }

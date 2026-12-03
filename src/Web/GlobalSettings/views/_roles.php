@@ -50,11 +50,19 @@ use Yiisoft\Html\Html;
     </div>
 
     <!-- MAIN ROLE PERMISSIONS FORM -->
+    <?php $isSystemProtectedRole = ($targetRole === \App\Domain\User\User::ROLE_SUPER); ?>
+    <?php if ($isSystemProtectedRole): ?>
+        <div class="rs-alert rs-alert--info rs-mb-4" role="alert" style="font-size: 13px;">
+            <strong>System-Protected Role:</strong> The <code><?= Html::encode($targetRole) ?></code> role is immutable and retains unrestricted platform access.
+        </div>
+    <?php endif; ?>
+
     <form id="role-permissions-form" action="<?= \App\Environment::url('/global-settings?section=roles&target_role=' . urlencode($targetRole)) ?>" method="post">
         <?php if (!empty($csrfToken)): ?>
             <input type="hidden" name="_csrf" value="<?= Html::encode($csrfToken) ?>">
         <?php endif; ?>
         <input type="hidden" name="RolePermissionsForm[target_role]" value="<?= Html::encode($targetRole) ?>">
+        <input type="hidden" name="RolePermissionsForm[submitted]" value="1">
 
         <div class="rs-table-wrapper" style="overflow-x: auto;">
             <table class="rs-table rs-table--hover" style="width: 100%; margin-bottom: 0;">
@@ -134,7 +142,7 @@ use Yiisoft\Html\Html;
             <span style="font-size: 12px; color: #64748b;">
                 💡 Changes take effect immediately. RBAC hierarchy and route permissions are enforced server-side.
             </span>
-            <button type="submit" class="rs-btn rs-btn--primary" style="padding: 10px 24px; font-weight: 600; border-radius: 6px;">
+            <button type="submit" class="rs-btn rs-btn--primary" style="padding: 10px 24px; font-weight: 600; border-radius: 6px; <?= $isSystemProtectedRole ? 'opacity: 0.5; cursor: not-allowed;' : '' ?>" <?= $isSystemProtectedRole ? 'disabled' : '' ?>>
                 Save Role Permissions
             </button>
         </div>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Security\Authorization;
 
+use App\Domain\Setting\SettingRepositoryInterface;
 use App\Domain\User\User;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Query\Query;
@@ -15,9 +16,12 @@ use Yiisoft\Db\Query\Query;
  */
 final class RolePermissionService
 {
+    public const SETTING_ADMIN_VISIBILITY = 'role_visibility_admin';
+
     public function __construct(
         private ConnectionInterface $db,
         private RbacInterface $rbac,
+        private ?SettingRepositoryInterface $settingRepo = null,
     ) {
     }
 
@@ -66,6 +70,11 @@ final class RolePermissionService
             }
         }
 
+        $adminVisibleSet = null;
+        if ($roleName === User::ROLE_ADMIN) {
+            $adminVisibleSet = $this->getAdminVisibilitySet();
+        }
+
         $matrix = [];
         foreach ($features as $key => $feature) {
             $isRoleAllowed = in_array($roleName, $feature['allowed_roles'], true);
@@ -75,18 +84,24 @@ final class RolePermissionService
             $hasDirectCoverage = false;
             $hasInheritedCoverage = false;
 
-            foreach ($feature['permissions'] as $permName) {
-                $isDirect = $this->isPermissionCovered($permName, $directPermissions);
-                $isInherited = $this->isPermissionCovered($permName, $inheritedPermissions);
+            if ($roleName === User::ROLE_ADMIN && $isEditable && $adminVisibleSet !== null) {
+                $isVisible = isset($adminVisibleSet[$key]);
+                $allAllowed = $isVisible;
+                $hasDirectCoverage = $isVisible;
+            } else {
+                foreach ($feature['permissions'] as $permName) {
+                    $isDirect = $this->isPermissionCovered($permName, $directPermissions);
+                    $isInherited = $this->isPermissionCovered($permName, $inheritedPermissions);
 
-                if (!$isDirect && !$isInherited) {
-                    $allAllowed = false;
-                }
-                if ($isDirect) {
-                    $hasDirectCoverage = true;
-                }
-                if ($isInherited) {
-                    $hasInheritedCoverage = true;
+                    if (!$isDirect && !$isInherited) {
+                        $allAllowed = false;
+                    }
+                    if ($isDirect) {
+                        $hasDirectCoverage = true;
+                    }
+                    if ($isInherited) {
+                        $hasInheritedCoverage = true;
+                    }
                 }
             }
 
@@ -198,10 +213,48 @@ final class RolePermissionService
             ];
         }
 
+        // 3. For 'admin', persist menu/feature visibility preferences in system_setting
+        //    without modifying the global '/*' wildcard in auth_item_child (which 'super' also inherits).
+        if ($targetRoleName === User::ROLE_ADMIN && $this->settingRepo !== null) {
+            $features = FeatureRegistry::getFeatures();
+            $selectedSet = array_flip($selectedFeatureKeys);
+            $previousSet = $this->getAdminVisibilitySet();
+            $newKeys = [];
+            $changesCount = 0;
+
+            foreach ($features as $featureKey => $feature) {
+                if (!FeatureRegistry::isFeatureEditableForRole($featureKey, User::ROLE_ADMIN)) {
+                    continue;
+                }
+                $wasEnabled = $previousSet === null ? true : isset($previousSet[$featureKey]);
+                $isEnabled = isset($selectedSet[$featureKey]);
+                if ($isEnabled) {
+                    $newKeys[] = $featureKey;
+                }
+                if ($wasEnabled !== $isEnabled) {
+                    $changesCount++;
+                }
+            }
+
+            $encoded = json_encode($newKeys);
+            if ($encoded === false || !$this->settingRepo->set(self::SETTING_ADMIN_VISIBILITY, $encoded)) {
+                return [
+                    'success' => false,
+                    'message' => 'Failed to save administrator menu visibility preferences.',
+                ];
+            }
+
+            return [
+                'success' => true,
+                'message' => "Role permissions for '{$targetRoleName}' updated successfully ({$changesCount} rules synchronized).",
+            ];
+        }
+
         $features = FeatureRegistry::getFeatures();
         $selectedSet = array_flip($selectedFeatureKeys);
         $changesCount = 0;
 
+        $transaction = $this->db->beginTransaction();
         try {
             foreach ($features as $featureKey => $feature) {
                 if (!FeatureRegistry::isFeatureEditableForRole($featureKey, $targetRoleName)) {
@@ -248,11 +301,16 @@ final class RolePermissionService
                 }
             }
 
+            $transaction->commit();
+
             return [
                 'success' => true,
                 'message' => "Role permissions for '{$targetRoleName}' updated successfully ({$changesCount} rules synchronized).",
             ];
         } catch (\Throwable $e) {
+            if ($transaction->isActive()) {
+                $transaction->rollBack();
+            }
             return [
                 'success' => false,
                 'message' => 'Failed to update permissions: ' . $e->getMessage(),
@@ -272,5 +330,36 @@ final class RolePermissionService
             User::ROLE_WORKER        => 'User (Worker)',
             User::ROLE_ADMIN         => 'Administrator',
         ];
+    }
+
+    /**
+     * Returns the saved visibility set for ROLE_ADMIN, or null if not yet customized.
+     *
+     * @return array<string, true>|null
+     */
+    private function getAdminVisibilitySet(): ?array
+    {
+        if ($this->settingRepo === null) {
+            return null;
+        }
+
+        $raw = $this->settingRepo->get(self::SETTING_ADMIN_VISIBILITY);
+        if ($raw === null) {
+            return null;
+        }
+
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return null;
+        }
+
+        $set = [];
+        foreach ($decoded as $key) {
+            if (is_string($key) && $key !== '') {
+                $set[$key] = true;
+            }
+        }
+
+        return $set;
     }
 }

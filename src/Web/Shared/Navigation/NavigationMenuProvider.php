@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Web\Shared\Navigation;
 
 use App\Domain\Account\AccountRepositoryInterface;
+use App\Domain\Setting\SettingRepositoryInterface;
 use App\Domain\User\User;
 use App\Domain\User\UserRepositoryInterface;
 use App\Security\Authorization\RbacInterface;
+use App\Security\Authorization\RolePermissionService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Query\Query;
 
@@ -23,6 +25,7 @@ final class NavigationMenuProvider
         private UserRepositoryInterface $userRepo,
         private ?AccountRepositoryInterface $accountRepo = null,
         private ?ConnectionInterface $db = null,
+        private ?SettingRepositoryInterface $settingRepo = null,
     ) {
     }
 
@@ -34,6 +37,20 @@ final class NavigationMenuProvider
         $userId = $currentUser->getId();
         $isAdmin = $currentUser->isAdmin();
         $isAccountAdmin = $currentUser->isAccountAdmin();
+
+        // Load saved menu visibility preferences for ROLE_ADMIN (independent of global authorization)
+        $adminVisibleFeatures = null;
+        if ($currentUser->getRole() === User::ROLE_ADMIN && $this->settingRepo !== null) {
+            $rawVisibility = $this->settingRepo->get(RolePermissionService::SETTING_ADMIN_VISIBILITY);
+            if ($rawVisibility !== null) {
+                $decoded = json_decode($rawVisibility, true);
+                if (is_array($decoded)) {
+                    $adminVisibleFeatures = array_flip(array_filter($decoded, 'is_string'));
+                }
+            }
+        }
+        $isFeatureVisible = static fn (string $featureKey): bool =>
+            $adminVisibleFeatures === null || isset($adminVisibleFeatures[$featureKey]);
 
         $base = \App\Environment::appBasePath();
         $url = static fn (string $path): string => \App\Environment::url($path);
@@ -56,7 +73,7 @@ final class NavigationMenuProvider
         ];
 
         // 2. Reviews & Mentions with dynamic unread count
-        if ($isAdmin || $this->rbac->can($userId, '/reviews/*')) {
+        if ($isFeatureVisible('reviews') && ($isAdmin || $this->rbac->can($userId, '/reviews/*'))) {
             $unreadReviews = 0;
             if ($this->db !== null) {
                 try {
@@ -81,8 +98,102 @@ final class NavigationMenuProvider
             ];
         }
 
-        // 3. Social Connections
-        if ($isAdmin || $this->rbac->can($userId, '/settings/facebook') || $this->rbac->can($userId, '/facebook/*')) {
+        // 3. E-mails
+        if ($isFeatureVisible('email') && ($isAdmin || $this->rbac->can($userId, '/email/*'))) {
+            $isEmailActive = str_starts_with($normPath, '/email');
+            $items[] = [
+                'type' => 'item',
+                'label' => 'E-mails',
+                'url' => $url('/email/index'),
+                'icon' => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>',
+                'active' => $isEmailActive,
+            ];
+
+            if ($isEmailActive) {
+                $isSend = str_contains($normPath, '/email/send');
+                $isQueue = str_contains($normPath, '/email/queue');
+                $isImporter = str_contains($normPath, '/email/importer');
+                $isTpl = !$isSend && !$isQueue && !$isImporter;
+
+                $items[] = ['type' => 'header', 'label' => 'COMMUNICATION'];
+                $items[] = [
+                    'type' => 'subitem',
+                    'label' => 'Email Templates',
+                    'url' => $url('/email/index'),
+                    'active' => $isTpl,
+                ];
+                $items[] = [
+                    'type' => 'subitem',
+                    'label' => 'Send Campaign',
+                    'url' => $url('/email/send'),
+                    'active' => $isSend,
+                ];
+                $items[] = [
+                    'type' => 'subitem',
+                    'label' => 'Delivery Queue',
+                    'url' => $url('/email/queue'),
+                    'active' => $isQueue,
+                ];
+                $items[] = ['type' => 'divider'];
+                $items[] = ['type' => 'header', 'label' => 'DATA & LOGS'];
+                $items[] = [
+                    'type' => 'subitem',
+                    'label' => 'Import Contacts',
+                    'url' => $url('/email/importer'),
+                    'active' => $isImporter,
+                ];
+            }
+        }
+
+        // 4. WhatsApp Messages
+        if ($isFeatureVisible('whatsapp') && ($isAdmin || $this->rbac->can($userId, '/whatsapp/*'))) {
+            $isWhatsappActive = str_starts_with($normPath, '/whatsapp');
+            $items[] = [
+                'type' => 'item',
+                'label' => 'WhatsApp Messages',
+                'url' => $url('/whatsapp/index'),
+                'icon' => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>',
+                'active' => $isWhatsappActive,
+            ];
+
+            if ($isWhatsappActive) {
+                $isSend = str_contains($normPath, '/whatsapp/send');
+                $isHistory = str_contains($normPath, '/whatsapp/history');
+                $isImporter = str_contains($normPath, '/whatsapp/importer');
+                $isTpl = !$isSend && !$isHistory && !$isImporter;
+
+                $items[] = ['type' => 'header', 'label' => 'WHATSAPP MESSAGING'];
+                $items[] = [
+                    'type' => 'subitem',
+                    'label' => 'Templates',
+                    'url' => $url('/whatsapp/index'),
+                    'active' => $isTpl,
+                ];
+                $items[] = [
+                    'type' => 'subitem',
+                    'label' => 'Send Campaign',
+                    'url' => $url('/whatsapp/send'),
+                    'active' => $isSend,
+                ];
+                $items[] = [
+                    'type' => 'subitem',
+                    'label' => 'Message History',
+                    'url' => $url('/whatsapp/history'),
+                    'active' => $isHistory,
+                ];
+                $items[] = ['type' => 'divider'];
+                $items[] = ['type' => 'header', 'label' => 'DATA & LOGS'];
+                $items[] = [
+                    'type' => 'subitem',
+                    'label' => 'Import Contacts',
+                    'url' => $url('/whatsapp/importer'),
+                    'active' => $isImporter,
+                ];
+            }
+        }
+
+        // 5. Social Connections
+        if ($isFeatureVisible('social_connections') && ($isAdmin || $this->rbac->can($userId, '/settings/facebook') || $this->rbac->can($userId, '/facebook/*'))) {
             $isSocialActive = str_starts_with($normPath, '/settings') || str_starts_with($normPath, '/facebook') || str_starts_with($normPath, '/google');
             $items[] = [
                 'type' => 'item',
@@ -132,8 +243,8 @@ final class NavigationMenuProvider
             }
         }
 
-        // 4. Social Posting
-        if ($isAdmin || $this->rbac->can($userId, '/social-post/*')) {
+        // 6. Social Posting
+        if ($isFeatureVisible('social_posting') && ($isAdmin || $this->rbac->can($userId, '/social-post/*'))) {
             $isSocialPostActive = str_starts_with($normPath, '/social-post');
             $items[] = [
                 'type' => 'item',
@@ -163,101 +274,18 @@ final class NavigationMenuProvider
             }
         }
 
-        // 5. E-mails
-        if ($isAdmin || $this->rbac->can($userId, '/email/*')) {
-            $isEmailActive = str_starts_with($normPath, '/email');
+        // 7. Grouped Pages
+        if ($isFeatureVisible('location_group') && ($isAdmin || $this->rbac->can($userId, '/location-group/*'))) {
             $items[] = [
                 'type' => 'item',
-                'label' => 'E-mails',
-                'url' => $url('/email/index'),
-                'icon' => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>',
-                'active' => $isEmailActive,
+                'label' => 'Grouped Pages',
+                'url' => $url('/location-group/index'),
+                'icon' => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>',
+                'active' => str_starts_with($normPath, '/location-group'),
             ];
-
-            if ($isEmailActive) {
-                $isSend = str_contains($normPath, '/email/send');
-                $isQueue = str_contains($normPath, '/email/queue');
-                $isImporter = str_contains($normPath, '/email/importer');
-                $isTpl = !$isSend && !$isQueue && !$isImporter;
-
-                $items[] = ['type' => 'header', 'label' => 'COMMUNICATION'];
-                $items[] = [
-                    'type' => 'subitem',
-                    'label' => 'Email Templates',
-                    'url' => $url('/email/index'),
-                    'active' => $isTpl,
-                ];
-                $items[] = [
-                    'type' => 'subitem',
-                    'label' => 'Send Campaign',
-                    'url' => $url('/email/send'),
-                    'active' => $isSend,
-                ];
-                $items[] = [
-                    'type' => 'subitem',
-                    'label' => 'Delivery Queue',
-                    'url' => $url('/email/queue'),
-                    'active' => $isQueue,
-                ];
-                $items[] = ['type' => 'divider'];
-                $items[] = ['type' => 'header', 'label' => 'DATA & LOGS'];
-                $items[] = [
-                    'type' => 'subitem',
-                    'label' => 'Import Contacts',
-                    'url' => $url('/email/importer'),
-                    'active' => $isImporter,
-                ];
-            }
         }
 
-        // 6. WhatsApp Messages
-        if ($isAdmin || $this->rbac->can($userId, '/whatsapp/*')) {
-            $isWhatsappActive = str_starts_with($normPath, '/whatsapp');
-            $items[] = [
-                'type' => 'item',
-                'label' => 'WhatsApp Messages',
-                'url' => $url('/whatsapp/index'),
-                'icon' => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>',
-                'active' => $isWhatsappActive,
-            ];
-
-            if ($isWhatsappActive) {
-                $isSend = str_contains($normPath, '/whatsapp/send');
-                $isHistory = str_contains($normPath, '/whatsapp/history');
-                $isImporter = str_contains($normPath, '/whatsapp/importer');
-                $isTpl = !$isSend && !$isHistory && !$isImporter;
-
-                $items[] = ['type' => 'header', 'label' => 'WHATSAPP MESSAGING'];
-                $items[] = [
-                    'type' => 'subitem',
-                    'label' => 'Templates',
-                    'url' => $url('/whatsapp/index'),
-                    'active' => $isTpl,
-                ];
-                $items[] = [
-                    'type' => 'subitem',
-                    'label' => 'Send Campaign',
-                    'url' => $url('/whatsapp/send'),
-                    'active' => $isSend,
-                ];
-                $items[] = [
-                    'type' => 'subitem',
-                    'label' => 'Message History',
-                    'url' => $url('/whatsapp/history'),
-                    'active' => $isHistory,
-                ];
-                $items[] = ['type' => 'divider'];
-                $items[] = ['type' => 'header', 'label' => 'DATA & LOGS'];
-                $items[] = [
-                    'type' => 'subitem',
-                    'label' => 'Import Contacts',
-                    'url' => $url('/whatsapp/importer'),
-                    'active' => $isImporter,
-                ];
-            }
-        }
-
-        // 7. QR Code (Requires Admin OR both RBAC permission and account-level enablement)
+        // 8. QR Code (Requires Admin OR both RBAC permission and account-level enablement)
         $hasQrAccess = false;
         if ($isAdmin) {
             $hasQrAccess = true;
@@ -270,7 +298,7 @@ final class NavigationMenuProvider
             }
         }
 
-        if ($hasQrAccess) {
+        if ($isFeatureVisible('qrcode') && $hasQrAccess) {
             $items[] = [
                 'type' => 'item',
                 'label' => 'QR Code',
@@ -280,20 +308,8 @@ final class NavigationMenuProvider
             ];
         }
 
-        // 8. User Management
-        if ($isAdmin || $this->rbac->can($userId, '/user/*') || $this->rbac->can($userId, '/users')) {
-            $isUserActive = str_starts_with($normPath, '/user') || str_starts_with($normPath, '/users');
-            $items[] = [
-                'type' => 'item',
-                'label' => 'User Management',
-                'url' => $url('/users'),
-                'icon' => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>',
-                'active' => $isUserActive,
-            ];
-        }
-
         // 9. Accounts (Restored original label 'Accounts')
-        if ($isAdmin || $this->rbac->can($userId, '/accounts/*')) {
+        if ($isFeatureVisible('account_management') && ($isAdmin || $this->rbac->can($userId, '/accounts/*'))) {
             $isAccountActive = str_starts_with($normPath, '/accounts');
             $items[] = [
                 'type' => 'item',
@@ -304,14 +320,15 @@ final class NavigationMenuProvider
             ];
         }
 
-        // 10. Location Groups
-        if ($isAdmin || $this->rbac->can($userId, '/location-group/*')) {
+        // 10. User Management
+        if ($isFeatureVisible('user_management') && ($isAdmin || $this->rbac->can($userId, '/user/*') || $this->rbac->can($userId, '/users'))) {
+            $isUserActive = str_starts_with($normPath, '/user') || str_starts_with($normPath, '/users');
             $items[] = [
                 'type' => 'item',
-                'label' => 'Location Groups',
-                'url' => $url('/location-group/index'),
-                'icon' => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>',
-                'active' => str_starts_with($normPath, '/location-group'),
+                'label' => 'User Management',
+                'url' => $url('/users'),
+                'icon' => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>',
+                'active' => $isUserActive,
             ];
         }
 

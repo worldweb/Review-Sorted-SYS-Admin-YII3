@@ -64,8 +64,28 @@ declare(strict_types=1);
 
                 <div class="rs-col" style="max-width: 300px; border-left: 1px solid var(--rs-border-muted, #CED4DA); padding-left: 24px;">
                     <h3 class="rs-text-md rs-mb-4" style="font-size: 16px; font-weight: 600; margin-top: 0;">Account Information</h3>
-                    
-                    <?php if (isset($account) && $account !== null): ?>
+
+                    <?php if (!empty($isUnrestricted)): ?>
+                        <div class="rs-form-group rs-mb-4">
+                            <label for="user-account-id" class="rs-label">Target Account</label>
+                            <select id="user-account-id" name="account_id" class="rs-input" style="height: 44px;" required>
+                                <option value="">Select Account...</option>
+                                <?php foreach (($accountsList ?? []) as $accId => $accName): ?>
+                                    <option value="<?= (int) $accId ?>" <?= ((int) ($selectedAccountId ?? 0) === (int) $accId) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string) $accName) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if (isset($errors['account_id'])): ?>
+                                <div class="rs-help-block rs-text-danger" style="font-size: 13px; margin-top: 4px;"><?= htmlspecialchars($errors['account_id']) ?></div>
+                            <?php endif; ?>
+                            <?php if (isset($account) && $account !== null && isset($remainingSeats) && isset($maxUsers)): ?>
+                                <div class="rs-text-muted" style="font-size: 12px; margin-top: 6px;">
+                                    Available Seats: <strong><?= (int) $remainingSeats ?></strong> of <?= (int) $maxUsers ?>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    <?php elseif (isset($account) && $account !== null): ?>
                         <div class="rs-form-group rs-mb-4">
                             <label class="rs-label">Target Account</label>
                             <div style="padding: 10px 12px; background: #f8fafc; border: 1px solid var(--rs-border-muted, #CED4DA); border-radius: 6px;">

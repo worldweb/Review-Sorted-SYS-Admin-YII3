@@ -101,7 +101,7 @@ include __DIR__ . '/../../Shared/Components/_page_header.php';
 <div class="rs-card">
     <div class="rs-card__header" style="padding: 16px 24px; border-bottom: 1px solid var(--rs-border, #E2E8F0); display: flex; justify-content: space-between; align-items: center;">
         <h2 class="rs-card__title" style="margin: 0; font-size: 18px; font-weight: 600; color: var(--rs-primary, #234137);">Team Members (<?= count($members) ?> / <?= $account->getMaxUsers() ?> seats)</h2>
-        <a href="<?= $url('/user/create-worker') ?>" class="rs-btn rs-btn--sm rs-btn--primary" style="text-decoration: none;">+ Add Member</a>
+        <a href="<?= $url('/user/create-worker?account_id=' . (int) $account->getId()) ?>" class="rs-btn rs-btn--sm rs-btn--primary" style="text-decoration: none;">+ Add Member</a>
     </div>
     <div class="rs-table-wrapper" style="overflow-x: auto;">
         <table class="rs-table" style="width: 100%; border-collapse: collapse; text-align: left;">

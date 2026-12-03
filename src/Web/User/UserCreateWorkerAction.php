@@ -43,42 +43,76 @@ final class UserCreateWorkerAction
         }
 
         $currentUser = $this->userRepo->findById($context->getUserId(), $context);
-        if ($currentUser === null || !$currentUser->isAccountAdmin()) {
+        if ($currentUser === null || !$this->accessDecision->canCreateUserRole($context, User::ROLE_WORKER)) {
             $response = $this->responseFactory->createResponse(403);
-            $response->getBody()->write('Forbidden: Only Account Administrators can create team members.');
+            $response->getBody()->write('Forbidden: Only Account Administrators or Platform Administrators can create team members.');
             return $response;
         }
 
-        $accountId = $context->getScopedAccountId() ?? ($context->getAccountId() ?? ($currentUser->getAccountId() ?? $currentUser->getOwnerId()));
-        if ($accountId === null || $accountId <= 0) {
-            $response = $this->responseFactory->createResponse(403);
-            $response->getBody()->write('Forbidden: Account Administrator does not belong to a valid tenant account.');
-            return $response;
+        $isUnrestricted = $context->isUnrestricted();
+        $queryParams = $request->getQueryParams();
+        $parsedBody = $request->getMethod() === 'POST' ? $request->getParsedBody() : null;
+        $data = is_array($parsedBody) ? $parsedBody : [];
+
+        $errors = [];
+        $infoMessage = null;
+        $accountsList = [];
+        $account = null;
+        $accountId = null;
+
+        if ($isUnrestricted) {
+            $accounts = $this->accountRepo->findAllActive(200, 0, $context);
+            foreach ($accounts as $acc) {
+                $accountsList[$acc->getId()] = $acc->getBusinessName() ?? "Account #{$acc->getId()}";
+            }
+
+            if ($request->getMethod() === 'POST' && array_key_exists('account_id', $data)) {
+                $accountId = (int) $data['account_id'];
+            } elseif (isset($queryParams['account_id'])) {
+                $accountId = (int) $queryParams['account_id'];
+            } else {
+                $accountId = $context->getScopedAccountId();
+            }
+
+            if ($accountId !== null && $accountId > 0) {
+                $candidate = $this->accountRepo->findById($accountId, $context);
+                if ($candidate !== null && $candidate->isActive()) {
+                    $account = $candidate;
+                } else {
+                    $errors['account_id'] = 'Selected account is invalid or inactive.';
+                    $accountId = null;
+                }
+            } elseif ($request->getMethod() === 'POST') {
+                $errors['account_id'] = 'Account cannot be blank.';
+            }
+        } else {
+            // Strict tenant isolation: Account Administrators derive account_id solely from authenticated context
+            $accountId = $context->getScopedAccountId() ?? ($context->getAccountId() ?? ($currentUser->getAccountId() ?? $currentUser->getOwnerId()));
+            if ($accountId === null || $accountId <= 0) {
+                $response = $this->responseFactory->createResponse(403);
+                $response->getBody()->write('Forbidden: Account Administrator does not belong to a valid tenant account.');
+                return $response;
+            }
+            $account = $this->accountRepo->findById($accountId, $context);
         }
 
-        $account = $this->accountRepo->findById($accountId, $context);
-        $totalUsers = $this->userRepo->countByAccountId($accountId, $context);
+        $totalUsers = $account !== null ? $this->userRepo->countByAccountId($account->getId(), $context) : 0;
 
         // Check account user limit (reproducing UserController lines 130-135)
         $limitReached = $account !== null && $account->getMaxUsers() <= $totalUsers;
-
-        $errors = [];
-        $data = [];
-        $infoMessage = null;
 
         if ($limitReached) {
             $errors['limit'] = 'Account reached user limit (' . ($account?->getMaxUsers() ?? 0) . ' seats max). Please upgrade your plan to add more members.';
         }
 
-        if ($request->getMethod() === 'POST' && !$limitReached) {
-            $parsedBody = $request->getParsedBody();
-            $data = is_array($parsedBody) ? $parsedBody : [];
+        if ($request->getMethod() === 'POST' && !$limitReached && $account !== null && empty($errors['account_id'])) {
+            $resolvedAccountId = $account->getId();
 
-            // Discard any posted account_id/role to guarantee strict context derivation
+            // Force target role to ROLE_WORKER and bind to the validated account ID
             $workerPostData = $data;
-            $workerPostData['account_id'] = $accountId;
+            $workerPostData['account_id'] = $resolvedAccountId;
             $workerPostData['newRole'] = User::ROLE_WORKER;
-            $saveData = UserSaveData::fromArray($workerPostData, User::ROLE_WORKER, $accountId);
+            $saveData = UserSaveData::fromArray($workerPostData, User::ROLE_WORKER, $resolvedAccountId);
 
             // Validation rules
             if ($saveData->name === '') {
@@ -119,6 +153,9 @@ final class UserCreateWorkerAction
                 'title' => 'Create Account User',
                 'formType' => '_form_worker',
                 'currentUser' => $currentUser,
+                'isUnrestricted' => $isUnrestricted,
+                'accountsList' => $accountsList,
+                'selectedAccountId' => $account?->getId() ?? $accountId,
                 'data' => $data,
                 'errors' => $errors,
                 'infoMessage' => $infoMessage,

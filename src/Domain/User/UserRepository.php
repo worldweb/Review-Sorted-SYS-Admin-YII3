@@ -214,13 +214,13 @@ final class UserRepository implements UserRepositoryInterface
         $query = (new Query($this->db))
             ->select(self::SAFE_COLUMNS)
             ->from(['u' => '{{%user}}'])
-            ->leftJoin(['aa' => '{{%auth_assignment}}'], 'CAST(aa.user_id AS UNSIGNED) = u.id')
-            ->where(['u.owner_id' => null]); // Reproducing Yii 2 UserSearch: exclude sub-users
+            ->leftJoin(['aa' => '{{%auth_assignment}}'], 'CAST(aa.user_id AS UNSIGNED) = u.id');
 
         // Tenant boundary enforcement
         if ($ctx !== null && !$ctx->isUnrestricted()) {
             $contextAccountId = $ctx->getAccountId();
             if ($contextAccountId !== null && $contextAccountId > 0) {
+                // Scoped account members include all users belonging to the account (even if owner_id is non-NULL)
                 $query->andWhere(['u.account_id' => $contextAccountId]);
             } else {
                 // If user has no account and is not unrestricted admin, restrict to self
@@ -228,6 +228,9 @@ final class UserRepository implements UserRepositoryInterface
             }
         } elseif ($filter->accountId !== null && $filter->accountId > 0) {
             $query->andWhere(['u.account_id' => $filter->accountId]);
+        } else {
+            // Unrestricted platform-wide listing preserves legacy exclusion of sub-users
+            $query->andWhere(['u.owner_id' => null]);
         }
 
         // Search keyword filter

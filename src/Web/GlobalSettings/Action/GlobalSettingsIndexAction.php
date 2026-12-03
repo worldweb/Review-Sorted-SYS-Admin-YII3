@@ -122,13 +122,15 @@ final class GlobalSettingsIndexAction
                 if (in_array($submittedRole, ['account_admin', 'worker', 'admin'], true)) {
                     $targetRole = $submittedRole;
                 }
-                $selectedFeatures = (array) ($roleFormData['selected_features'] ?? []);
+                $selectedFeatures = isset($roleFormData['selected_features']) && is_array($roleFormData['selected_features'])
+                    ? $roleFormData['selected_features']
+                    : [];
                 $result = $this->rolePermissionService->updateRolePermissions($targetRole, $selectedFeatures, $currentUser);
 
                 if (!empty($result['success'])) {
                     $flash->set('success', $result['message']);
                 } else {
-                    $flash->set('info', $result['message']);
+                    $flash->set('error', $result['message']);
                 }
 
                 return $this->redirect(\App\Environment::url('/global-settings?section=roles&target_role=' . urlencode($targetRole)));
