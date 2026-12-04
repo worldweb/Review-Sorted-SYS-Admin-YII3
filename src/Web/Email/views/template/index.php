@@ -6,8 +6,13 @@ use App\Domain\Email\EmailTemplate;
 use Yiisoft\Html\Html;
 
 /**
- * @var array<int, EmailTemplate> $templates
+ * @var array<int, array{template: EmailTemplate, accountName: ?string}> $templateRows
  * @var string $search
+ * @var int $page
+ * @var int $pageSize
+ * @var int $totalItems
+ * @var int $totalPages
+ * @var bool $isUnrestrictedAdmin
  * @var int|null $accountId
  * @var \App\Domain\User\User $currentUser
  * @var \App\Security\TenantContextInterface $context
@@ -70,6 +75,9 @@ $this->setTitle('E-mail Templates');
                 <thead>
                     <tr>
                         <th style="min-width: 250px;">Template Name</th>
+                        <?php if ($isUnrestrictedAdmin): ?>
+                            <th style="width: 180px;">Account</th>
+                        <?php endif; ?>
                         <th style="width: 180px;">System Slug</th>
                         <th style="width: 140px;">Type</th>
                         <th style="width: 120px;">Status</th>
@@ -77,21 +85,36 @@ $this->setTitle('E-mail Templates');
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if (empty($templates)): ?>
+                    <?php if (empty($templateRows)): ?>
                         <tr>
-                            <td colspan="5" class="rs-text-center rs-p-8 rs-text-muted">
+                            <td colspan="<?= $isUnrestrictedAdmin ? 6 : 5 ?>" class="rs-text-center rs-p-8 rs-text-muted">
                                 <i class="fa-regular fa-file-lines rs-mb-2" style="font-size: 2rem; display: block; opacity: 0.4;"></i>
                                 No email templates found. Click <strong>Create Template</strong> to build your first template.
                             </td>
                         </tr>
                     <?php else: ?>
-                        <?php foreach ($templates as $tpl): ?>
+                        <?php foreach ($templateRows as $row): ?>
+                            <?php
+                            $tpl = $row['template'];
+                            $accountName = $row['accountName'];
+                            ?>
                             <tr>
                                 <td>
                                     <a href="<?= \App\Environment::url('/email/template/view?id=' . $tpl->getId()) ?>" class="rs-font-semibold rs-text-main" style="text-decoration: none;">
                                         <?= Html::encode($tpl->getName()) ?>
                                     </a>
                                 </td>
+                                <?php if ($isUnrestrictedAdmin): ?>
+                                    <td>
+                                        <?php if ($tpl->getAccountId() === null): ?>
+                                            <span class="rs-badge rs-badge--ghost">Global</span>
+                                        <?php elseif ($accountName !== null): ?>
+                                            <span class="rs-text-main"><?= Html::encode($accountName) ?></span>
+                                        <?php else: ?>
+                                            <span class="rs-text-muted">Unknown Account</span>
+                                        <?php endif; ?>
+                                    </td>
+                                <?php endif; ?>
                                 <td>
                                     <code class="rs-text-muted" style="font-size: 12px;"><?= Html::encode($tpl->getSlug()) ?></code>
                                 </td>
@@ -133,5 +156,36 @@ $this->setTitle('E-mail Templates');
                 </tbody>
             </table>
         </div>
+
+        <?php if ($totalPages > 1): ?>
+            <?php
+            $buildPageUrl = static function (int $targetPage) use ($search, $isUnrestrictedAdmin, $accountId): string {
+                $params = ['page' => $targetPage];
+                if ($search !== '') {
+                    $params['q'] = $search;
+                }
+                if ($isUnrestrictedAdmin && $accountId !== null && $accountId > 0) {
+                    $params['account_id'] = $accountId;
+                }
+                return \App\Environment::url('/email/templates?' . http_build_query($params));
+            };
+            ?>
+            <div class="rs-card__footer rs-d-flex rs-align-items-center rs-justify-content-between rs-p-4" style="border-top: 1px solid var(--rs-border, #E2E8F0);">
+                <div class="rs-text-muted" style="font-size: 13px;">
+                    Showing page <?= $page ?> of <?= $totalPages ?> (<?= $totalItems ?> templates)
+                </div>
+                <div class="rs-d-flex rs-gap-2 rs-align-items-center">
+                    <?php if ($page > 1): ?>
+                        <a href="<?= Html::encode($buildPageUrl($page - 1)) ?>" class="rs-btn rs-btn--sm rs-btn--outline">Previous</a>
+                    <?php endif; ?>
+                    <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+                        <a href="<?= Html::encode($buildPageUrl($p)) ?>" class="rs-btn rs-btn--sm <?= $p === $page ? 'rs-btn--primary' : 'rs-btn--outline' ?>"><?= $p ?></a>
+                    <?php endfor; ?>
+                    <?php if ($page < $totalPages): ?>
+                        <a href="<?= Html::encode($buildPageUrl($page + 1)) ?>" class="rs-btn rs-btn--sm rs-btn--outline">Next</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
     </div>
 </div>

@@ -83,13 +83,13 @@ final class EmailRepository implements EmailRepositoryInterface
             ->where(['status' => EmailTemplate::STATUS_ACTIVE]);
 
         if ($accountId !== null && $accountId > 0) {
-            $query->andWhere(['account_id' => $accountId]);
+            $query->andWhere(['or', ['account_id' => $accountId], ['account_id' => null]]);
         } elseif ($ctx !== null && !$ctx->isUnrestricted()) {
             $accessible = $ctx->getAccessibleAccountIds();
             if (empty($accessible)) {
                 return [];
             }
-            $query->andWhere(['in', 'account_id', $accessible]);
+            $query->andWhere(['or', ['in', 'account_id', $accessible], ['account_id' => null]]);
         }
 
         $rows = $query->orderBy(['protected' => SORT_DESC, 'name' => SORT_ASC])->all();
@@ -101,6 +101,94 @@ final class EmailRepository implements EmailRepositoryInterface
         }
 
         return $templates;
+    }
+
+    public function findTemplatesPaginated(
+        ?TenantContextInterface $context = null,
+        ?int $accountId = null,
+        string $search = '',
+        int $page = 1,
+        int $pageSize = 20,
+    ): array {
+        $ctx = $context ?? $this->tenantContextProvider?->get();
+        if ($ctx !== null && $ctx->isGuest()) {
+            return [];
+        }
+
+        $query = $this->buildTemplateListQuery($ctx, $accountId, $search);
+        if ($query === null) {
+            return [];
+        }
+
+        $query->select(['et.*', 'account_name' => 'a.business_name'])
+            ->leftJoin(['a' => '{{%account}}'], 'a.id = et.account_id');
+
+        $limit = max(1, min(100, $pageSize));
+        $offset = max(0, ($page - 1) * $limit);
+
+        $rows = $query
+            ->orderBy(['et.protected' => SORT_DESC, 'et.name' => SORT_ASC])
+            ->limit($limit)
+            ->offset($offset)
+            ->all();
+
+        $results = [];
+        foreach ($rows as $row) {
+            /** @var array<string, mixed> $row */
+            $results[] = [
+                'template' => EmailTemplate::fromDatabaseRow($row),
+                'accountName' => isset($row['account_name']) && trim((string) $row['account_name']) !== ''
+                    ? (string) $row['account_name']
+                    : null,
+            ];
+        }
+
+        return $results;
+    }
+
+    public function countTemplates(
+        ?TenantContextInterface $context = null,
+        ?int $accountId = null,
+        string $search = '',
+    ): int {
+        $ctx = $context ?? $this->tenantContextProvider?->get();
+        if ($ctx !== null && $ctx->isGuest()) {
+            return 0;
+        }
+
+        $query = $this->buildTemplateListQuery($ctx, $accountId, $search);
+        if ($query === null) {
+            return 0;
+        }
+
+        return (int) $query->count();
+    }
+
+    private function buildTemplateListQuery(
+        ?TenantContextInterface $ctx,
+        ?int $accountId,
+        string $search,
+    ): ?Query {
+        $query = (new Query($this->db))
+            ->from(['et' => '{{%email_template}}'])
+            ->where(['et.status' => EmailTemplate::STATUS_ACTIVE]);
+
+        if ($accountId !== null && $accountId > 0) {
+            $query->andWhere(['or', ['et.account_id' => $accountId], ['et.account_id' => null]]);
+        } elseif ($ctx !== null && !$ctx->isUnrestricted()) {
+            $accessible = $ctx->getAccessibleAccountIds();
+            if (empty($accessible)) {
+                return null;
+            }
+            $query->andWhere(['or', ['in', 'et.account_id', $accessible], ['et.account_id' => null]]);
+        }
+
+        $search = trim($search);
+        if ($search !== '') {
+            $query->andWhere(['or', ['like', 'et.name', $search], ['like', 'et.slug', $search]]);
+        }
+
+        return $query;
     }
 
     public function findContactById(int $id, ?TenantContextInterface $context = null): ?EmailAddress
@@ -146,13 +234,13 @@ final class EmailRepository implements EmailRepositoryInterface
             ->from('{{%email_addresses}}');
 
         if ($accountId !== null && $accountId > 0) {
-            $query->andWhere(['account_id' => $accountId]);
+            $query->andWhere(['or', ['account_id' => $accountId], ['account_id' => null]]);
         } elseif ($ctx !== null && !$ctx->isUnrestricted()) {
             $accessible = $ctx->getAccessibleAccountIds();
             if (empty($accessible)) {
                 return [];
             }
-            $query->andWhere(['in', 'account_id', $accessible]);
+            $query->andWhere(['or', ['in', 'account_id', $accessible], ['account_id' => null]]);
         }
 
         $limit = max(1, min(200, $pageSize));

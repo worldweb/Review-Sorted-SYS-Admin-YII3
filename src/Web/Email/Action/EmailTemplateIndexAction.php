@@ -55,27 +55,31 @@ final class EmailTemplateIndexAction
         $flash = new Flash($this->session);
         $queryParams = $request->getQueryParams();
 
-        $accountId = $context->getScopedAccountId() ?? ($context->getAccountId() ?? $currentUser->getAccountId());
-        if ($context->isUnrestricted() && isset($queryParams['account_id']) && (int) $queryParams['account_id'] > 0) {
+        $accountId = $context->getScopedAccountId();
+        if (!$context->isUnrestricted()) {
+            $accountId ??= ($context->getAccountId() ?? $currentUser->getAccountId());
+        } elseif (isset($queryParams['account_id']) && (int) $queryParams['account_id'] > 0) {
             $accountId = (int) $queryParams['account_id'];
         }
 
-        $templates = $this->emailRepo->findTemplatesByAccount($context, $accountId);
-
-        // Optional search filtering by template name or slug
         $search = trim((string) ($queryParams['q'] ?? ''));
-        if ($search !== '') {
-            $templates = array_filter(
-                $templates,
-                static fn ($t): bool => stripos($t->getName(), $search) !== false || stripos($t->getSlug(), $search) !== false
-            );
-        }
+        $page = max(1, (int) ($queryParams['page'] ?? 1));
+        $pageSize = 20;
+
+        $templateRows = $this->emailRepo->findTemplatesPaginated($context, $accountId, $search, $page, $pageSize);
+        $totalItems = $this->emailRepo->countTemplates($context, $accountId, $search);
+        $totalPages = max(1, (int) ceil($totalItems / $pageSize));
 
         return $this->viewRenderer
             ->withViewPath('@src/Web/Email/views')
             ->render('template/index', [
-                'templates' => $templates,
+                'templateRows' => $templateRows,
                 'search' => $search,
+                'page' => $page,
+                'pageSize' => $pageSize,
+                'totalItems' => $totalItems,
+                'totalPages' => $totalPages,
+                'isUnrestrictedAdmin' => $context->isUnrestricted(),
                 'accountId' => $accountId,
                 'currentUser' => $currentUser,
                 'context' => $context,

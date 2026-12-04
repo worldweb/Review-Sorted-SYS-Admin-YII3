@@ -54,10 +54,14 @@ final class EmailSendAction
 
         $flash = new Flash($this->session);
         $accountId = $context->getScopedAccountId() ?? ($context->getAccountId() ?? $currentUser->getAccountId());
+        $templateAccountId = $context->getScopedAccountId();
+        if (!$context->isUnrestricted()) {
+            $templateAccountId ??= ($context->getAccountId() ?? $currentUser->getAccountId());
+        }
         $errors = [];
 
         // Load templates and contacts for the account
-        $templates = $this->emailRepo->findTemplatesByAccount($context, $accountId);
+        $templates = $this->emailRepo->findTemplatesByAccount($context, $templateAccountId);
         $contacts = $this->emailRepo->findContactsByAccount($context, $accountId, 1, 500);
 
         // Separate 'to' and 'bcc' contacts

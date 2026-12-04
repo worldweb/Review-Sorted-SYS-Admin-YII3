@@ -252,8 +252,42 @@ function initEmailTemplateEditor() {
 
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initEmailTemplateEditor);
+    document.addEventListener('DOMContentLoaded', initTemplateSubjectDefault);
 } else {
     initEmailTemplateEditor();
+    initTemplateSubjectDefault();
+}
+
+function initTemplateSubjectDefault() {
+    const nameInput = document.getElementById('template-name');
+    const subjectInput = document.getElementById('template-subject');
+    if (!nameInput || !subjectInput) return;
+
+    let lastAutoSubject = '';
+    let isCustomSubject = subjectInput.value.trim() !== '';
+
+    if (!isCustomSubject && nameInput.value.trim() !== '') {
+        lastAutoSubject = nameInput.value.trim();
+        subjectInput.value = lastAutoSubject;
+    }
+
+    subjectInput.addEventListener('input', function() {
+        const val = subjectInput.value.trim();
+        if (val === '') {
+            isCustomSubject = false;
+            lastAutoSubject = '';
+        } else if (val !== lastAutoSubject) {
+            isCustomSubject = true;
+        }
+    });
+
+    nameInput.addEventListener('input', function() {
+        if (!isCustomSubject || subjectInput.value.trim() === '' || subjectInput.value.trim() === lastAutoSubject) {
+            lastAutoSubject = nameInput.value.trim();
+            subjectInput.value = lastAutoSubject;
+            isCustomSubject = false;
+        }
+    });
 }
 
 function insertTag(tag) {

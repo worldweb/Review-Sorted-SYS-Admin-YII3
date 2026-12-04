@@ -29,6 +29,28 @@ interface EmailRepositoryInterface
     public function findTemplatesByAccount(?TenantContextInterface $context = null, ?int $accountId = null): array;
 
     /**
+     * List email templates with server-side pagination and optional search, including account name.
+     *
+     * @return array<int, array{template: EmailTemplate, accountName: ?string}>
+     */
+    public function findTemplatesPaginated(
+        ?TenantContextInterface $context = null,
+        ?int $accountId = null,
+        string $search = '',
+        int $page = 1,
+        int $pageSize = 20,
+    ): array;
+
+    /**
+     * Count email templates matching the given account / tenant context and search filter.
+     */
+    public function countTemplates(
+        ?TenantContextInterface $context = null,
+        ?int $accountId = null,
+        string $search = '',
+    ): int;
+
+    /**
      * Find an individual contact by ID.
      */
     public function findContactById(int $id, ?TenantContextInterface $context = null): ?EmailAddress;
