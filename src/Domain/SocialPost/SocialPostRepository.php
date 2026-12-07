@@ -309,7 +309,7 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
         return $affected > 0;
     }
 
-    public function markDestinationFailed(int $id, string $errorMessage, string $lockTime, bool $isAmbiguous = false): bool
+    public function markDestinationFailed(int $id, string $errorMessage, string $lockTime, bool $isAmbiguous = false, ?string $remotePostId = null): bool
     {
         $now = time();
         $finalError = $errorMessage;
@@ -317,42 +317,56 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
             $finalError = 'Ambiguous delivery: ' . $finalError;
         }
 
-        $affected = $this->db->createCommand(
-            'UPDATE {{%social_post_destination}} ' .
-            'SET status = :failed, error_message = :err, locked_at = NULL, updated_at = :now ' .
-            'WHERE id = :id AND status = :proc AND locked_at = :lockTime',
-            [
-                ':failed' => SocialPostDestination::STATUS_FAILED,
-                ':err' => $finalError,
-                ':now' => $now,
-                ':id' => $id,
-                ':proc' => SocialPostDestination::STATUS_PROCESSING,
-                ':lockTime' => $lockTime,
-            ]
-        )->execute();
+        $cleanRemoteId = $remotePostId !== null && trim($remotePostId) !== '' ? trim($remotePostId) : null;
+        $sql = 'UPDATE {{%social_post_destination}} ' .
+               'SET status = :failed, error_message = :err, locked_at = NULL, updated_at = :now';
+        $params = [
+            ':failed' => SocialPostDestination::STATUS_FAILED,
+            ':err' => $finalError,
+            ':now' => $now,
+            ':id' => $id,
+            ':proc' => SocialPostDestination::STATUS_PROCESSING,
+            ':lockTime' => $lockTime,
+        ];
+
+        if ($cleanRemoteId !== null) {
+            $sql .= ', remote_post_id = :remoteId';
+            $params[':remoteId'] = $cleanRemoteId;
+        }
+
+        $sql .= ' WHERE id = :id AND status = :proc AND locked_at = :lockTime';
+
+        $affected = $this->db->createCommand($sql, $params)->execute();
 
         return $affected > 0;
     }
 
-    public function rescheduleDestination(int $id, int $retryCount, int $delaySeconds, string $lockTime): bool
+    public function rescheduleDestination(int $id, int $retryCount, int $delaySeconds, string $lockTime, ?string $remotePostId = null): bool
     {
         $now = time();
         $nextScheduledAt = date('Y-m-d H:i:s', $now + $delaySeconds);
+        $cleanRemoteId = $remotePostId !== null && trim($remotePostId) !== '' ? trim($remotePostId) : null;
 
-        $affected = $this->db->createCommand(
-            'UPDATE {{%social_post_destination}} ' .
-            'SET status = :queued, retry_count = :retries, scheduled_at = :schedAt, locked_at = NULL, updated_at = :now ' .
-            'WHERE id = :id AND status = :proc AND locked_at = :lockTime',
-            [
-                ':queued' => SocialPostDestination::STATUS_QUEUED,
-                ':retries' => $retryCount,
-                ':schedAt' => $nextScheduledAt,
-                ':now' => $now,
-                ':id' => $id,
-                ':proc' => SocialPostDestination::STATUS_PROCESSING,
-                ':lockTime' => $lockTime,
-            ]
-        )->execute();
+        $sql = 'UPDATE {{%social_post_destination}} ' .
+               'SET status = :queued, retry_count = :retries, scheduled_at = :schedAt, locked_at = NULL, updated_at = :now';
+        $params = [
+            ':queued' => SocialPostDestination::STATUS_QUEUED,
+            ':retries' => $retryCount,
+            ':schedAt' => $nextScheduledAt,
+            ':now' => $now,
+            ':id' => $id,
+            ':proc' => SocialPostDestination::STATUS_PROCESSING,
+            ':lockTime' => $lockTime,
+        ];
+
+        if ($cleanRemoteId !== null) {
+            $sql .= ', remote_post_id = :remoteId';
+            $params[':remoteId'] = $cleanRemoteId;
+        }
+
+        $sql .= ' WHERE id = :id AND status = :proc AND locked_at = :lockTime';
+
+        $affected = $this->db->createCommand($sql, $params)->execute();
 
         return $affected > 0;
     }

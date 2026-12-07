@@ -86,7 +86,7 @@ interface SocialPostRepositoryInterface
      * @param bool $isAmbiguous Whether this failure represents an ambiguous delivery
      * @return bool True if updated
      */
-    public function markDestinationFailed(int $id, string $errorMessage, string $lockTime, bool $isAmbiguous = false): bool;
+    public function markDestinationFailed(int $id, string $errorMessage, string $lockTime, bool $isAmbiguous = false, ?string $remotePostId = null): bool;
 
     /**
      * Fenced atomic update rescheduling a destination for temporary failure retry.
@@ -95,9 +95,10 @@ interface SocialPostRepositoryInterface
      * @param int $retryCount New retry count
      * @param int $delaySeconds Delay in seconds before next attempt
      * @param string $lockTime Original lock timestamp for fencing
+     * @param string|null $remotePostId Optional remote post ID to preserve/persist
      * @return bool True if rescheduled
      */
-    public function rescheduleDestination(int $id, int $retryCount, int $delaySeconds, string $lockTime): bool;
+    public function rescheduleDestination(int $id, int $retryCount, int $delaySeconds, string $lockTime, ?string $remotePostId = null): bool;
 
     /**
      * Find a single destination by ID with tenant access check.

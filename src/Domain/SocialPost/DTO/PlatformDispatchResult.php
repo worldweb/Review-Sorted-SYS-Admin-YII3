@@ -45,9 +45,11 @@ final readonly class PlatformDispatchResult
         ?int $httpStatusCode = null,
         ?int $retryAfterSeconds = null,
         ?array $rawResponse = null,
+        ?string $remotePostId = null,
     ): self {
         return new self(
             outcome: DispatchOutcome::TEMPORARY_FAILURE,
+            remotePostId: $remotePostId,
             httpStatusCode: $httpStatusCode,
             errorMessage: $errorMessage,
             retryAfterSeconds: $retryAfterSeconds,
@@ -59,9 +61,11 @@ final readonly class PlatformDispatchResult
         string $errorMessage,
         ?int $httpStatusCode = null,
         ?array $rawResponse = null,
+        ?string $remotePostId = null,
     ): self {
         return new self(
             outcome: DispatchOutcome::PERMANENT_FAILURE,
+            remotePostId: $remotePostId,
             httpStatusCode: $httpStatusCode,
             errorMessage: $errorMessage,
             rawResponse: self::sanitizeResponse($rawResponse),
@@ -71,9 +75,11 @@ final readonly class PlatformDispatchResult
     public static function ambiguousFailure(
         string $errorMessage,
         ?int $httpStatusCode = null,
+        ?string $remotePostId = null,
     ): self {
         return new self(
             outcome: DispatchOutcome::AMBIGUOUS_FAILURE,
+            remotePostId: $remotePostId,
             httpStatusCode: $httpStatusCode,
             errorMessage: $errorMessage,
         );

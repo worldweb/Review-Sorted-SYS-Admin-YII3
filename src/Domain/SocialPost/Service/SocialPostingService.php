@@ -59,7 +59,7 @@ final class SocialPostingService implements SocialPostingServiceInterface
         );
         if ($post === null) {
             $errorMsg = sprintf('Parent social post #%d not found.', $destination->getSocialPostId());
-            $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: false);
+            $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: false, remotePostId: $result->getRemotePostId());
             $this->logger?->error(sprintf('[SocialPostingService] Destination #%d failed: %s', $destId, $errorMsg));
 
             return PlatformDispatchResult::permanentFailure($errorMsg);
@@ -138,7 +138,9 @@ final class SocialPostingService implements SocialPostingServiceInterface
         if ($currentRetries >= self::MAX_RETRIES) {
             // Retries exhausted (initial attempt + 2 retries completed). Mark as failed.
             $exhaustedMsg = $result->getErrorMessage() ?? 'Maximum delivery retries exhausted.';
-            $this->postRepo->markDestinationFailed($destId, $exhaustedMsg, $lockTime, isAmbiguous: false);
+            $remotePostId = $result->getRemotePostId();
+            $isAmbiguous = $remotePostId !== null && trim($remotePostId) !== '';
+            $this->postRepo->markDestinationFailed($destId, $exhaustedMsg, $lockTime, isAmbiguous: $isAmbiguous, remotePostId: $remotePostId);
             $this->logger?->warning(sprintf(
                 '[SocialPostingService] Destination #%d failed after %d retries: %s',
                 $destId,
@@ -146,7 +148,9 @@ final class SocialPostingService implements SocialPostingServiceInterface
                 $exhaustedMsg
             ));
 
-            return PlatformDispatchResult::permanentFailure($exhaustedMsg, $result->getHttpStatusCode());
+            return $isAmbiguous
+                ? PlatformDispatchResult::ambiguousFailure($exhaustedMsg, $result->getHttpStatusCode(), $remotePostId)
+                : PlatformDispatchResult::permanentFailure($exhaustedMsg, $result->getHttpStatusCode());
         }
 
         // Schedule next retry with backoff:
@@ -156,7 +160,7 @@ final class SocialPostingService implements SocialPostingServiceInterface
         $baseDelay = ($nextRetryCount === 1) ? 300 : 600;
         $delaySeconds = max($baseDelay, $result->getRetryAfterSeconds() ?? 0);
 
-        $this->postRepo->rescheduleDestination($destId, $nextRetryCount, $delaySeconds, $lockTime);
+        $this->postRepo->rescheduleDestination($destId, $nextRetryCount, $delaySeconds, $lockTime, $result->getRemotePostId());
         $this->logger?->info(sprintf(
             '[SocialPostingService] Destination #%d scheduled for retry #%d in %d seconds. Reason: %s',
             $destId,
@@ -176,7 +180,7 @@ final class SocialPostingService implements SocialPostingServiceInterface
         $destId = $destination->getId();
         $errorMsg = $result->getErrorMessage() ?? 'Permanent delivery failure.';
 
-        $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: false);
+        $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: false, remotePostId: $result->getRemotePostId());
         $this->logger?->error(sprintf('[SocialPostingService] Destination #%d permanent failure: %s', $destId, $errorMsg));
 
         return $result;
@@ -193,7 +197,7 @@ final class SocialPostingService implements SocialPostingServiceInterface
             $errorMsg = 'Ambiguous delivery: ' . $errorMsg;
         }
 
-        $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: true);
+        $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: true, remotePostId: $result->getRemotePostId());
         $this->logger?->warning(sprintf(
             '[SocialPostingService] Destination #%d quarantined as ambiguous failure: %s',
             $destId,

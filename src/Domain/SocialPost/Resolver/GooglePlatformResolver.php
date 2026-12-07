@@ -253,20 +253,59 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
             ];
         }
 
-        // 13. Execute remote publishing request
-        try {
-            $response = $this->googleClient->createLocalPost($parent, $postData, $accessToken);
-            $remoteId = (string) ($response['name'] ?? '');
+        // 13. Reconcile existing remote resource if already created, or execute new create request
+        $existingRemoteId = trim((string) ($destination->getRemotePostId() ?? ''));
+        if ($existingRemoteId === '') {
+            $errMsg = (string) ($destination->getErrorMessage() ?? '');
+            if (preg_match('#(accounts/[^/\s\)]+/locations/[^/\s\)]+/localPosts/[^/\s\)]+)#', $errMsg, $matches)) {
+                $existingRemoteId = $matches[1];
+            }
+        }
 
-            if (trim($remoteId) === '') {
-                return PlatformDispatchResult::ambiguousFailure(
-                    'Ambiguous delivery: Google API responded with HTTP success but omitted a valid remote post name.',
-                    200
-                );
+        try {
+            if ($existingRemoteId !== '') {
+                $remoteId = $existingRemoteId;
+                try {
+                    $response = $this->googleClient->getLocalPost($remoteId, $accessToken);
+                } catch (GoogleNetworkException $e) {
+                    return PlatformDispatchResult::temporaryFailure(
+                        sprintf('Google Business Profile status check timed out for (%s): %s', $remoteId, $e->getMessage()),
+                        null,
+                        300,
+                        null,
+                        $remoteId
+                    );
+                } catch (GoogleApiException $e) {
+                    $statusCode = $e->getStatusCode();
+                    if ($statusCode === 429 || $statusCode >= 500) {
+                        return PlatformDispatchResult::temporaryFailure(
+                            sprintf('Google Business Profile status check temporarily unavailable (HTTP %d) for (%s).', $statusCode, $remoteId),
+                            $statusCode,
+                            300,
+                            null,
+                            $remoteId
+                        );
+                    }
+                    return PlatformDispatchResult::ambiguousFailure(
+                        sprintf('Ambiguous delivery: Unable to verify existing Google post (%s): %s', $remoteId, $e->getMessage()),
+                        $statusCode,
+                        $remoteId
+                    );
+                }
+            } else {
+                $response = $this->googleClient->createLocalPost($parent, $postData, $accessToken);
+                $remoteId = trim((string) ($response['name'] ?? ''));
+
+                if ($remoteId === '') {
+                    return PlatformDispatchResult::ambiguousFailure(
+                        'Ambiguous delivery: Google API responded with HTTP success but omitted a valid remote post name.',
+                        200
+                    );
+                }
             }
 
             $state = strtoupper(trim((string) ($response['state'] ?? '')));
-            if ($state === 'PROCESSING') {
+            if ($state === 'PROCESSING' && $existingRemoteId === '') {
                 try {
                     $verified = $this->googleClient->getLocalPost($remoteId, $accessToken);
                     $response = $verified;
@@ -295,24 +334,27 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
                         $remoteId
                     ),
                     200,
-                    $response
+                    $response,
+                    $remoteId
                 );
             }
 
             if ($state === 'PROCESSING') {
-                $this->logger?->warning(sprintf(
-                    '[GooglePlatformResolver] Destination #%d accepted by Google Business Profile %s (Remote ID: %s, state: PROCESSING — visibility not yet confirmed)',
+                $this->logger?->info(sprintf(
+                    '[GooglePlatformResolver] Destination #%d post %s is PROCESSING; scheduling delayed status verification.',
                     $destId,
-                    $parent,
                     $remoteId
                 ));
 
-                return PlatformDispatchResult::ambiguousFailure(
+                return PlatformDispatchResult::temporaryFailure(
                     sprintf(
-                        'Ambiguous delivery: Google Business Profile created post (%s) in PROCESSING state; public visibility is not yet confirmed.',
+                        'Google Business Profile created post (%s) in PROCESSING state; scheduled for status verification.',
                         $remoteId
                     ),
-                    200
+                    200,
+                    300,
+                    $response,
+                    $remoteId
                 );
             }
 
@@ -332,7 +374,8 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
                         $remoteId,
                         $stateLabel
                     ),
-                    200
+                    200,
+                    $remoteId
                 );
             }
 
