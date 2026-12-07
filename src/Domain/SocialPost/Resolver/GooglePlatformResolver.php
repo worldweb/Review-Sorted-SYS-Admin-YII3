@@ -124,7 +124,7 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
                 $remoteId
             );
         } catch (GoogleApiException $e) {
-            $statusCode = $e->getStatusCode();
+            $statusCode = $e->getHttpStatusCode();
             if ($statusCode === 404) {
                 return PlatformDispatchResult::permanentFailure(
                     sprintf('Google Business Profile post (%s) was NOT FOUND (HTTP 404). Manual verification is required before any new publishing attempt.', $remoteId),
