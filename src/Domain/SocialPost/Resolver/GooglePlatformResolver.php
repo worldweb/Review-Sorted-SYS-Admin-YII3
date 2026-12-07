@@ -44,6 +44,112 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
         return self::PLATFORM;
     }
 
+    private function resolveValidAccessToken(
+        \App\Domain\SocialConnection\ServiceConfig $serviceConfig,
+        int $destId,
+        ?string $remoteId = null,
+    ): string|PlatformDispatchResult {
+        $configId = $serviceConfig->getId();
+        $pageTokenRaw = trim((string) $serviceConfig->getPageToken());
+        if ($pageTokenRaw === '') {
+            return PlatformDispatchResult::permanentFailure(
+                'Google Business Profile connection is missing OAuth authorization tokens. Please reconnect your Google account in channel settings.',
+                null,
+                null,
+                $remoteId
+            );
+        }
+
+        $tokenData = json_decode($pageTokenRaw, true);
+        if (!is_array($tokenData) || empty($tokenData['access_token'])) {
+            return PlatformDispatchResult::permanentFailure(
+                'Invalid Google OAuth token format in channel configuration. Re-authentication is required.',
+                null,
+                null,
+                $remoteId
+            );
+        }
+
+        $accessToken = (string) $tokenData['access_token'];
+        $isExpired = false;
+        if (isset($tokenData['created'], $tokenData['expires_in'])) {
+            $isExpired = ((int) $tokenData['created'] + (int) $tokenData['expires_in'] - 60) < time();
+        }
+
+        if ($isExpired) {
+            $refreshToken = (string) ($tokenData['refresh_token'] ?? '');
+            if (trim($refreshToken) === '') {
+                return PlatformDispatchResult::permanentFailure(
+                    'Google OAuth access token is expired and no refresh token is available. Please re-authenticate your Google channel.',
+                    null,
+                    null,
+                    $remoteId
+                );
+            }
+
+            $credentials = $this->resolveOAuthCredentials($serviceConfig);
+            if ($credentials === null) {
+                return PlatformDispatchResult::permanentFailure(
+                    'Google OAuth client credentials not found in system configuration. Please configure Google API credentials in channel settings.',
+                    null,
+                    null,
+                    $remoteId
+                );
+            }
+
+            try {
+                $refreshed = $this->googleClient->refreshToken(
+                    $refreshToken,
+                    $credentials['client_id'],
+                    $credentials['client_secret']
+                );
+
+                $accessToken = (string) $refreshed['access_token'];
+                $tokenData['access_token'] = $accessToken;
+                $tokenData['created'] = time();
+                if (isset($refreshed['expires_in'])) {
+                    $tokenData['expires_in'] = (int) $refreshed['expires_in'];
+                }
+                if (!empty($refreshed['refresh_token'])) {
+                    $tokenData['refresh_token'] = (string) $refreshed['refresh_token'];
+                }
+
+                $this->connectionRepo->updatePageToken(
+                    $configId,
+                    (string) json_encode($tokenData, JSON_UNESCAPED_SLASHES)
+                );
+
+                $this->logger?->info(sprintf(
+                    '[GooglePlatformResolver] Successfully refreshed and persisted OAuth access token for Google config #%d.',
+                    $configId
+                ));
+            } catch (GoogleApiException $e) {
+                $classified = $this->classifyApiException($e, $destId);
+                if ($remoteId !== null) {
+                    return $classified->isRetryable()
+                        ? PlatformDispatchResult::temporaryFailure($classified->getErrorMessage() ?? 'Google OAuth token refresh failed.', $classified->getHttpStatusCode(), $classified->getRetryAfterSeconds(), null, $remoteId)
+                        : PlatformDispatchResult::permanentFailure($classified->getErrorMessage() ?? 'Google OAuth token refresh failed. Please reconnect your Google channel.', $classified->getHttpStatusCode(), null, $remoteId);
+                }
+                return $classified;
+            } catch (Throwable $e) {
+                $this->logger?->warning(sprintf(
+                    '[GooglePlatformResolver] Destination #%d token refresh failed: %s',
+                    $destId,
+                    $e->getMessage()
+                ));
+                return PlatformDispatchResult::temporaryFailure(
+                    'Failed to refresh Google OAuth access token: ' . $e->getMessage(),
+                    null,
+                    300,
+                    null,
+                    $remoteId
+                );
+            }
+        }
+
+        return $accessToken;
+    }
+
     public function extractRecoverableRemoteId(SocialPostDestination $destination): string
     {
         $existing = trim((string) ($destination->getRemotePostId() ?? ''));
@@ -100,18 +206,11 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
             );
         }
 
-        $pageTokenRaw = trim((string) $serviceConfig->getPageToken());
-        $tokenData = json_decode($pageTokenRaw, true);
-        if (!is_array($tokenData) || empty($tokenData['access_token'])) {
-            return PlatformDispatchResult::permanentFailure(
-                'Google Business Profile connection is missing OAuth authorization tokens.',
-                null,
-                null,
-                $remoteId
-            );
+        $tokenResult = $this->resolveValidAccessToken($serviceConfig, $destId, $remoteId);
+        if ($tokenResult instanceof PlatformDispatchResult) {
+            return $tokenResult;
         }
-
-        $accessToken = (string) $tokenData['access_token'];
+        $accessToken = $tokenResult;
 
         try {
             $response = $this->googleClient->getLocalPost($remoteId, $accessToken);
@@ -125,6 +224,14 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
             );
         } catch (GoogleApiException $e) {
             $statusCode = $e->getHttpStatusCode();
+            if ($statusCode === 401) {
+                return PlatformDispatchResult::permanentFailure(
+                    sprintf('Google OAuth authentication failed (HTTP 401) while verifying post (%s). Please reconnect your Google Business Profile channel.', $remoteId),
+                    401,
+                    null,
+                    $remoteId
+                );
+            }
             if ($statusCode === 404) {
                 return PlatformDispatchResult::permanentFailure(
                     sprintf('Google Business Profile post (%s) was NOT FOUND (HTTP 404). Manual verification is required before any new publishing attempt.', $remoteId),
@@ -265,84 +372,12 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
             );
         }
 
-        $pageTokenRaw = trim((string) $serviceConfig->getPageToken());
-        if ($pageTokenRaw === '') {
-            return PlatformDispatchResult::permanentFailure(
-                'Google Business Profile connection is missing OAuth authorization tokens. Please reconnect your Google account in channel settings.'
-            );
+        // 7 & 8. Parse OAuth tokens, check expiration, and refresh if needed
+        $tokenResult = $this->resolveValidAccessToken($serviceConfig, $destId);
+        if ($tokenResult instanceof PlatformDispatchResult) {
+            return $tokenResult;
         }
-
-        // 7. Parse OAuth tokens & check expiration
-        $tokenData = json_decode($pageTokenRaw, true);
-        if (!is_array($tokenData) || empty($tokenData['access_token'])) {
-            return PlatformDispatchResult::permanentFailure(
-                'Invalid Google OAuth token format in channel configuration. Re-authentication is required.'
-            );
-        }
-
-        $accessToken = (string) $tokenData['access_token'];
-        $isExpired = false;
-        if (isset($tokenData['created'], $tokenData['expires_in'])) {
-            // Buffer of 60 seconds before actual expiration
-            $isExpired = ((int) $tokenData['created'] + (int) $tokenData['expires_in'] - 60) < time();
-        }
-
-        // 8. Automatic OAuth Token Refresh if expired
-        if ($isExpired) {
-            $refreshToken = (string) ($tokenData['refresh_token'] ?? '');
-            if (trim($refreshToken) === '') {
-                return PlatformDispatchResult::permanentFailure(
-                    'Google OAuth access token is expired and no refresh token is available. Please re-authenticate your Google channel.'
-                );
-            }
-
-            $credentials = $this->resolveOAuthCredentials($serviceConfig);
-            if ($credentials === null) {
-                return PlatformDispatchResult::permanentFailure(
-                    'Google OAuth client credentials not found in system configuration. Please configure Google API credentials in channel settings.'
-                );
-            }
-
-            try {
-                $refreshed = $this->googleClient->refreshToken(
-                    $refreshToken,
-                    $credentials['client_id'],
-                    $credentials['client_secret']
-                );
-
-                $accessToken = (string) $refreshed['access_token'];
-                $tokenData['access_token'] = $accessToken;
-                $tokenData['created'] = time();
-                if (isset($refreshed['expires_in'])) {
-                    $tokenData['expires_in'] = (int) $refreshed['expires_in'];
-                }
-                if (!empty($refreshed['refresh_token'])) {
-                    $tokenData['refresh_token'] = (string) $refreshed['refresh_token'];
-                }
-
-                // Persist refreshed token data to database
-                $this->connectionRepo->updatePageToken(
-                    $configId,
-                    (string) json_encode($tokenData, JSON_UNESCAPED_SLASHES)
-                );
-
-                $this->logger?->info(sprintf(
-                    '[GooglePlatformResolver] Successfully refreshed and persisted OAuth access token for Google config #%d.',
-                    $configId
-                ));
-            } catch (GoogleApiException $e) {
-                return $this->classifyApiException($e, $destId);
-            } catch (Throwable $e) {
-                $this->logger?->warning(sprintf(
-                    '[GooglePlatformResolver] Destination #%d token refresh failed: %s',
-                    $destId,
-                    $e->getMessage()
-                ));
-                return PlatformDispatchResult::temporaryFailure(
-                    'Failed to refresh Google OAuth access token: ' . $e->getMessage()
-                );
-            }
-        }
+        $accessToken = $tokenResult;
 
         // 9. Content length validation
         $content = $post->getContent();
