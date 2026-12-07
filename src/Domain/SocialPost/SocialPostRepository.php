@@ -459,6 +459,78 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
         return $affected > 0;
     }
 
+    public function applyReconciliationResult(
+        int $destinationId,
+        \App\Domain\SocialPost\DTO\PlatformDispatchResult $result,
+        ?TenantContextInterface $context = null,
+    ): bool {
+        $now = time();
+        $nowDate = date('Y-m-d H:i:s', $now);
+        $remoteId = $result->getRemotePostId();
+        $cleanRemoteId = $remoteId !== null && trim($remoteId) !== '' ? trim($remoteId) : null;
+
+        if ($result->isSuccess()) {
+            $sql = 'UPDATE {{%social_post_destination}} ' .
+                   'SET status = :pub, published_at = :pubAt, error_message = NULL, locked_at = NULL, updated_at = :now';
+            $params = [
+                ':pub' => SocialPostDestination::STATUS_PUBLISHED,
+                ':pubAt' => $nowDate,
+                ':now' => $now,
+                ':id' => $destinationId,
+                ':failed' => SocialPostDestination::STATUS_FAILED,
+            ];
+            if ($cleanRemoteId !== null) {
+                $sql .= ', remote_post_id = :remoteId';
+                $params[':remoteId'] = $cleanRemoteId;
+            }
+            $sql .= ' WHERE id = :id AND status = :failed';
+        } elseif ($result->isRetryable()) {
+            $delay = max(300, $result->getRetryAfterSeconds() ?? 300);
+            $nextScheduledAt = date('Y-m-d H:i:s', $now + $delay);
+            $sql = 'UPDATE {{%social_post_destination}} ' .
+                   'SET status = :queued, scheduled_at = :schedAt, error_message = :err, locked_at = NULL, updated_at = :now';
+            $params = [
+                ':queued' => SocialPostDestination::STATUS_QUEUED,
+                ':schedAt' => $nextScheduledAt,
+                ':err' => $result->getErrorMessage(),
+                ':now' => $now,
+                ':id' => $destinationId,
+                ':failed' => SocialPostDestination::STATUS_FAILED,
+            ];
+            if ($cleanRemoteId !== null) {
+                $sql .= ', remote_post_id = :remoteId';
+                $params[':remoteId'] = $cleanRemoteId;
+            }
+            $sql .= ' WHERE id = :id AND status = :failed';
+        } else {
+            $errorMsg = $result->getErrorMessage() ?? 'Google status verification failed.';
+            if ($result->isAmbiguous() && !str_starts_with($errorMsg, 'Ambiguous delivery:')) {
+                $errorMsg = 'Ambiguous delivery: ' . $errorMsg;
+            }
+            $sql = 'UPDATE {{%social_post_destination}} ' .
+                   'SET status = :failedStatus, error_message = :err, locked_at = NULL, updated_at = :now';
+            $params = [
+                ':failedStatus' => SocialPostDestination::STATUS_FAILED,
+                ':err' => $errorMsg,
+                ':now' => $now,
+                ':id' => $destinationId,
+                ':failed' => SocialPostDestination::STATUS_FAILED,
+            ];
+            if ($cleanRemoteId !== null) {
+                $sql .= ', remote_post_id = :remoteId';
+                $params[':remoteId'] = $cleanRemoteId;
+            }
+            $sql .= ' WHERE id = :id AND status = :failed';
+        }
+
+        if ($context !== null && !$context->isUnrestricted()) {
+            $sql .= ' AND account_id = :accId';
+            $params[':accId'] = $context->getAccountId();
+        }
+
+        return $this->db->createCommand($sql, $params)->execute() > 0;
+    }
+
     public function createPost(array $data, array $destinations, ?TenantContextInterface $context = null): ?int
     {
         try {

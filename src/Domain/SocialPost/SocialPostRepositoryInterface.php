@@ -116,6 +116,15 @@ interface SocialPostRepositoryInterface
     public function retryDestination(int $destinationId, ?TenantContextInterface $context = null, bool $isAmbiguousOverride = false): bool;
 
     /**
+     * Apply a synchronous reconciliation result to a failed destination while preserving remote_post_id.
+     */
+    public function applyReconciliationResult(
+        int $destinationId,
+        \App\Domain\SocialPost\DTO\PlatformDispatchResult $result,
+        ?TenantContextInterface $context = null,
+    ): bool;
+
+    /**
      * Create a new post and its associated destinations.
      *
      * @param array<string, mixed> $data

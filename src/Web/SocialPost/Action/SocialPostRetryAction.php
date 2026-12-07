@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Web\SocialPost\Action;
 
+use App\Domain\SocialPost\Resolver\GooglePlatformResolver;
+use App\Domain\SocialPost\SocialPostDestination;
 use App\Domain\SocialPost\SocialPostRepositoryInterface;
 use App\Security\TenantContextProviderInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -21,6 +23,7 @@ final class SocialPostRetryAction
         private TenantContextProviderInterface $tenantContextProvider,
         private SessionInterface $session,
         private ResponseFactoryInterface $responseFactory,
+        private ?GooglePlatformResolver $googleResolver = null,
         private ?LoggerInterface $logger = null,
         private ?CsrfTokenInterface $csrfToken = null,
     ) {
@@ -76,6 +79,34 @@ final class SocialPostRetryAction
             if (!$destination->isFailed()) {
                 $flash->set('error', 'Destination is not in a failed state.');
                 return $this->redirect($redirectUrl);
+            }
+
+            // Smart Google status reconciliation when a remote resource ID is already known
+            if ($destination->getPlatform() === SocialPostDestination::PLATFORM_GOOGLE && $this->googleResolver !== null) {
+                $existingRemoteId = $this->googleResolver->extractRecoverableRemoteId($destination);
+                if ($existingRemoteId !== '') {
+                    $result = $this->googleResolver->reconcileRemotePost($destination, $existingRemoteId);
+                    $this->postRepo->applyReconciliationResult($destinationId, $result, $context);
+
+                    $this->logger?->info('[SocialPostAudit] Google destination status verified', [
+                        'destination_id' => $destinationId,
+                        'social_post_id' => $redirectPostId,
+                        'remote_post_id' => $existingRemoteId,
+                        'outcome' => $result->getOutcome()->value,
+                        'operator_id' => $context->getUserId(),
+                        'client_ip' => $clientIp,
+                    ]);
+
+                    if ($result->isSuccess()) {
+                        $flash->set('success', 'Google Business Profile confirmed the post is LIVE. Destination marked as Published.');
+                    } elseif ($result->isRetryable()) {
+                        $flash->set('info', $result->getErrorMessage() ?? 'Google is still processing the post. Scheduled for automatic verification in 5 minutes.');
+                    } else {
+                        $flash->set('error', $result->getErrorMessage() ?? 'Google status verification did not confirm publication.');
+                    }
+
+                    return $this->redirect($redirectUrl);
+                }
             }
 
             $isAmbiguous = str_starts_with($destination->getErrorMessage() ?? '', 'Ambiguous delivery:');

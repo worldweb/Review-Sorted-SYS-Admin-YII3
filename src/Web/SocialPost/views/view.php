@@ -266,14 +266,32 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                         <?php if ($d->isFailed() && $d->getErrorMessage() !== 'Cancelled by user'): ?>
                                             <?php if ($isAmbiguous): ?>
                                                 <?php
-                                                $elapsed = time() - $d->getUpdatedAt();
-                                                $remainingSeconds = max(0, 900 - $elapsed);
-                                                $isCooldownActive = $remainingSeconds > 0;
-                                                $remainingMinutes = (int) ceil($remainingSeconds / 60);
+                                                $recoverableGoogleId = '';
+                                                if ($plat === 'google') {
+                                                    $recoverableGoogleId = trim((string) ($d->getRemotePostId() ?? ''));
+                                                    if ($recoverableGoogleId === '' && preg_match('#(accounts/[^/\s\)]+/locations/[^/\s\)]+/localPosts/[^/\s\)]+)#', (string) ($d->getErrorMessage() ?? ''), $m)) {
+                                                        $recoverableGoogleId = $m[1];
+                                                    }
+                                                }
                                                 ?>
-                                                <button type="button" class="rs-btn rs-btn--warning rs-btn--sm" onclick="openAmbiguousModal(<?= $d->getId() ?>)">
-                                                    <span class="glyphicon glyphicon-alert"></span> Verify & Override
-                                                </button>
+                                                <?php if ($recoverableGoogleId !== ''): ?>
+                                                    <form method="post" action="<?= \App\Environment::url('/social-post/retry?id=' . $model->getId()) ?>" style="display: inline-block; margin: 0;">
+                                                        <input type="hidden" name="_csrf" value="<?= Html::encode($csrfToken) ?>">
+                                                        <input type="hidden" name="destination_id" value="<?= $d->getId() ?>">
+                                                        <button type="submit" class="rs-btn rs-btn--warning rs-btn--sm" title="Fetch the latest Google Business Profile status for this post without creating a duplicate">
+                                                            <span class="glyphicon glyphicon-refresh"></span> Verify Google Status
+                                                        </button>
+                                                    </form>
+                                                <?php else: ?>
+                                                    <?php
+                                                    $elapsed = time() - $d->getUpdatedAt();
+                                                    $remainingSeconds = max(0, 900 - $elapsed);
+                                                    $isCooldownActive = $remainingSeconds > 0;
+                                                    $remainingMinutes = (int) ceil($remainingSeconds / 60);
+                                                    ?>
+                                                    <button type="button" class="rs-btn rs-btn--warning rs-btn--sm" onclick="openAmbiguousModal(<?= $d->getId() ?>)">
+                                                        <span class="glyphicon glyphicon-alert"></span> Verify & Override
+                                                    </button>
 
                                                 <!-- Ambiguous Override Modal Dialog -->
                                                 <div id="ambiguous-modal-<?= $d->getId() ?>" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 9999; align-items: center; justify-content: center; padding: 1.5rem; text-align: left; white-space: normal;">
@@ -324,6 +342,7 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                                         </div>
                                                     </div>
                                                 </div>
+                                                <?php endif; ?>
                                             <?php else: ?>
                                                 <form method="post" action="<?= \App\Environment::url('/social-post/retry?id=' . $model->getId()) ?>" style="display: inline-block; margin: 0;">
                                                     <input type="hidden" name="_csrf" value="<?= Html::encode($csrfToken) ?>">

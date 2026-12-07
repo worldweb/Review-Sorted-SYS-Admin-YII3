@@ -44,6 +44,154 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
         return self::PLATFORM;
     }
 
+    public function extractRecoverableRemoteId(SocialPostDestination $destination): string
+    {
+        $existing = trim((string) ($destination->getRemotePostId() ?? ''));
+        if ($existing !== '') {
+            return $existing;
+        }
+
+        $errMsg = (string) ($destination->getErrorMessage() ?? '');
+        if (preg_match('#(accounts/[^/\s\)]+/locations/[^/\s\)]+/localPosts/[^/\s\)]+)#', $errMsg, $matches)) {
+            return $matches[1];
+        }
+
+        return '';
+    }
+
+    public function reconcileRemotePost(SocialPostDestination $destination, string $remoteId): PlatformDispatchResult
+    {
+        $destId = $destination->getId();
+        $configId = $destination->getServiceConfigId();
+        if ($configId === null || $configId <= 0) {
+            return PlatformDispatchResult::permanentFailure(
+                'Destination is missing a valid Google service configuration ID.',
+                null,
+                null,
+                $remoteId
+            );
+        }
+
+        $serviceConfig = $this->connectionRepo->findById($configId, TenantContext::unrestricted());
+        if ($serviceConfig === null) {
+            return PlatformDispatchResult::permanentFailure(
+                sprintf('Google service configuration #%d not found.', $configId),
+                null,
+                null,
+                $remoteId
+            );
+        }
+
+        if ($serviceConfig->getAccountId() !== $destination->getAccountId()) {
+            return PlatformDispatchResult::permanentFailure(
+                'Tenant ownership mismatch: destination account does not match connected Google Business Profile account.',
+                null,
+                null,
+                $remoteId
+            );
+        }
+
+        if (!$serviceConfig->isLinked() || !$serviceConfig->isGoogle()) {
+            return PlatformDispatchResult::permanentFailure(
+                'Google Business Profile connection is deactivated or invalid.',
+                null,
+                null,
+                $remoteId
+            );
+        }
+
+        $pageTokenRaw = trim((string) $serviceConfig->getPageToken());
+        $tokenData = json_decode($pageTokenRaw, true);
+        if (!is_array($tokenData) || empty($tokenData['access_token'])) {
+            return PlatformDispatchResult::permanentFailure(
+                'Google Business Profile connection is missing OAuth authorization tokens.',
+                null,
+                null,
+                $remoteId
+            );
+        }
+
+        $accessToken = (string) $tokenData['access_token'];
+
+        try {
+            $response = $this->googleClient->getLocalPost($remoteId, $accessToken);
+        } catch (GoogleNetworkException $e) {
+            return PlatformDispatchResult::temporaryFailure(
+                sprintf('Google Business Profile status check timed out for (%s): %s', $remoteId, $e->getMessage()),
+                null,
+                300,
+                null,
+                $remoteId
+            );
+        } catch (GoogleApiException $e) {
+            $statusCode = $e->getStatusCode();
+            if ($statusCode === 404) {
+                return PlatformDispatchResult::permanentFailure(
+                    sprintf('Google Business Profile post (%s) was NOT FOUND (HTTP 404). Manual verification is required before any new publishing attempt.', $remoteId),
+                    404,
+                    null,
+                    $remoteId
+                );
+            }
+            if ($statusCode === 429 || $statusCode >= 500) {
+                return PlatformDispatchResult::temporaryFailure(
+                    sprintf('Google Business Profile status check temporarily unavailable (HTTP %d) for (%s).', $statusCode, $remoteId),
+                    $statusCode,
+                    300,
+                    null,
+                    $remoteId
+                );
+            }
+
+            return PlatformDispatchResult::ambiguousFailure(
+                sprintf('Ambiguous delivery: Unable to verify existing Google post (%s): %s', $remoteId, $e->getMessage()),
+                $statusCode,
+                $remoteId
+            );
+        }
+
+        $state = strtoupper(trim((string) ($response['state'] ?? '')));
+        if ($state === 'LIVE') {
+            return PlatformDispatchResult::success($remoteId, 200, $response);
+        }
+
+        if ($state === 'REJECTED') {
+            return PlatformDispatchResult::permanentFailure(
+                sprintf(
+                    'Google Business Profile rejected the post (Resource: %s, state: REJECTED). Please review Google Business Profile content and media policies.',
+                    $remoteId
+                ),
+                200,
+                $response,
+                $remoteId
+            );
+        }
+
+        if ($state === 'PROCESSING') {
+            return PlatformDispatchResult::temporaryFailure(
+                sprintf(
+                    'Google Business Profile post (%s) is still in PROCESSING state; scheduled for status verification.',
+                    $remoteId
+                ),
+                200,
+                300,
+                $response,
+                $remoteId
+            );
+        }
+
+        $stateLabel = $state !== '' ? $state : 'MISSING';
+        return PlatformDispatchResult::ambiguousFailure(
+            sprintf(
+                'Ambiguous delivery: Google Business Profile post (%s) has unconfirmed state (%s).',
+                $remoteId,
+                $stateLabel
+            ),
+            200,
+            $remoteId
+        );
+    }
+
     public function dispatch(SocialPost $post, SocialPostDestination $destination): PlatformDispatchResult
     {
         $destId = $destination->getId();
@@ -254,58 +402,24 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
         }
 
         // 13. Reconcile existing remote resource if already created, or execute new create request
-        $existingRemoteId = trim((string) ($destination->getRemotePostId() ?? ''));
-        if ($existingRemoteId === '') {
-            $errMsg = (string) ($destination->getErrorMessage() ?? '');
-            if (preg_match('#(accounts/[^/\s\)]+/locations/[^/\s\)]+/localPosts/[^/\s\)]+)#', $errMsg, $matches)) {
-                $existingRemoteId = $matches[1];
-            }
+        $existingRemoteId = $this->extractRecoverableRemoteId($destination);
+        if ($existingRemoteId !== '') {
+            return $this->reconcileRemotePost($destination, $existingRemoteId);
         }
 
         try {
-            if ($existingRemoteId !== '') {
-                $remoteId = $existingRemoteId;
-                try {
-                    $response = $this->googleClient->getLocalPost($remoteId, $accessToken);
-                } catch (GoogleNetworkException $e) {
-                    return PlatformDispatchResult::temporaryFailure(
-                        sprintf('Google Business Profile status check timed out for (%s): %s', $remoteId, $e->getMessage()),
-                        null,
-                        300,
-                        null,
-                        $remoteId
-                    );
-                } catch (GoogleApiException $e) {
-                    $statusCode = $e->getStatusCode();
-                    if ($statusCode === 429 || $statusCode >= 500) {
-                        return PlatformDispatchResult::temporaryFailure(
-                            sprintf('Google Business Profile status check temporarily unavailable (HTTP %d) for (%s).', $statusCode, $remoteId),
-                            $statusCode,
-                            300,
-                            null,
-                            $remoteId
-                        );
-                    }
-                    return PlatformDispatchResult::ambiguousFailure(
-                        sprintf('Ambiguous delivery: Unable to verify existing Google post (%s): %s', $remoteId, $e->getMessage()),
-                        $statusCode,
-                        $remoteId
-                    );
-                }
-            } else {
-                $response = $this->googleClient->createLocalPost($parent, $postData, $accessToken);
-                $remoteId = trim((string) ($response['name'] ?? ''));
+            $response = $this->googleClient->createLocalPost($parent, $postData, $accessToken);
+            $remoteId = trim((string) ($response['name'] ?? ''));
 
-                if ($remoteId === '') {
-                    return PlatformDispatchResult::ambiguousFailure(
-                        'Ambiguous delivery: Google API responded with HTTP success but omitted a valid remote post name.',
-                        200
-                    );
-                }
+            if ($remoteId === '') {
+                return PlatformDispatchResult::ambiguousFailure(
+                    'Ambiguous delivery: Google API responded with HTTP success but omitted a valid remote post name.',
+                    200
+                );
             }
 
             $state = strtoupper(trim((string) ($response['state'] ?? '')));
-            if ($state === 'PROCESSING' && $existingRemoteId === '') {
+            if ($state === 'PROCESSING') {
                 try {
                     $verified = $this->googleClient->getLocalPost($remoteId, $accessToken);
                     $response = $verified;
