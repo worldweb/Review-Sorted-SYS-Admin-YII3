@@ -173,7 +173,7 @@ final class GoogleApiClient implements GoogleApiClientInterface
      */
     private function handleRequestException(RequestException $e, bool $isAmbiguousPossible = true): Throwable
     {
-        if ($e->hasResponse()) {
+        if ($e->getResponse() !== null) {
             $response = $e->getResponse();
             $statusCode = $response !== null ? $response->getStatusCode() : 400;
             $body = $response !== null ? (string) $response->getBody() : '';

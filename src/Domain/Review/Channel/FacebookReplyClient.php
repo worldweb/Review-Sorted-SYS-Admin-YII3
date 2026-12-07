@@ -96,7 +96,7 @@ final class FacebookReplyClient implements FacebookReplyClientInterface
             $errorMessage = $e->getMessage();
             $errorCode = 'REQUEST_EXCEPTION';
 
-            if ($e->hasResponse()) {
+            if ($e->getResponse() !== null) {
                 $res = $e->getResponse();
                 $statusCode = $res ? $res->getStatusCode() : 0;
                 $errBody = $res ? (string) $res->getBody() : '';

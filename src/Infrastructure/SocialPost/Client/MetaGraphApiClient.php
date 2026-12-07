@@ -136,7 +136,7 @@ final class MetaGraphApiClient implements MetaGraphApiClientInterface
      */
     private function handleRequestException(RequestException $e, string $httpMethod): Throwable
     {
-        if ($e->hasResponse()) {
+        if ($e->getResponse() !== null) {
             $response = $e->getResponse();
             $statusCode = $response !== null ? $response->getStatusCode() : 400;
             $body = $response !== null ? (string) $response->getBody() : '';
