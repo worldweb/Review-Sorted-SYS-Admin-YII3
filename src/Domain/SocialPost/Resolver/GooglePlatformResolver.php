@@ -14,6 +14,7 @@ use App\Domain\SocialPost\Service\SocialMediaUrlResolverInterface;
 use App\Domain\SocialPost\Service\SocialPlatformResolverInterface;
 use App\Domain\SocialPost\SocialPost;
 use App\Domain\SocialPost\SocialPostDestination;
+use App\Security\TenantContext;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -74,8 +75,11 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
             );
         }
 
-        // 4. Retrieve Google connection
-        $serviceConfig = $this->connectionRepo->findById($configId);
+        // 4. Retrieve Google connection (unrestricted for CLI queue worker; tenant ownership is enforced below)
+        $serviceConfig = $this->connectionRepo->findById(
+            $configId,
+            TenantContext::unrestricted()
+        );
         if ($serviceConfig === null) {
             return PlatformDispatchResult::permanentFailure(
                 sprintf('Google service configuration #%d not found.', $configId)

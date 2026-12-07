@@ -66,7 +66,7 @@ $this->beginPage();
 <head>
     <meta charset="<?= Html::encode($applicationParams->charset) ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="icon" href="<?= $base ?>/favicon.ico" type="image/x-icon">
+    <link rel="icon" href="<?= $base ?>/reviewsorted.png" type="image/png">
     <?php if (!empty($csrf)): ?>
         <meta name="csrf-token" content="<?= Html::encode($csrf) ?>">
     <?php endif; ?>
