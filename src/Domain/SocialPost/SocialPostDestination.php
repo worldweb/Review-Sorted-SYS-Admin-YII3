@@ -129,6 +129,33 @@ final class SocialPostDestination
         return $this->status === self::STATUS_FAILED;
     }
 
+    public function getRecoverableGoogleRemoteId(): string
+    {
+        if ($this->platform !== self::PLATFORM_GOOGLE) {
+            return '';
+        }
+
+        $existing = trim((string) ($this->remotePostId ?? ''));
+        if ($existing !== '') {
+            return $existing;
+        }
+
+        $errMsg = (string) ($this->errorMessage ?? '');
+        if (preg_match('#(accounts/[^/\s\)]+/locations/[^/\s\)]+/localPosts/[^/\s\)]+)#', $errMsg, $matches)) {
+            return $matches[1];
+        }
+
+        return '';
+    }
+
+    public function isVerifyGoogleStatusEligible(): bool
+    {
+        return $this->isFailed()
+            && $this->errorMessage !== 'Cancelled by user'
+            && str_starts_with($this->errorMessage ?? '', 'Ambiguous delivery:')
+            && $this->getRecoverableGoogleRemoteId() !== '';
+    }
+
     public function isQueued(): bool
     {
         return $this->status === self::STATUS_QUEUED;

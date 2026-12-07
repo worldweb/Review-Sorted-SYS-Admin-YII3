@@ -259,7 +259,15 @@ $this->setTitle('Social Publishing History');
                                                     </form>
                                                 <?php endif; ?>
                                                 <?php if ($d->isFailed() && $d->getErrorMessage() !== 'Cancelled by user'): ?>
-                                                    <?php if (str_starts_with($d->getErrorMessage() ?? '', 'Ambiguous delivery:')): ?>
+                                                    <?php if ($d->isVerifyGoogleStatusEligible()): ?>
+                                                        <form method="post" action="<?= \App\Environment::url('/social-post/retry?id=' . $p->getId()) ?>" style="display: inline-block; margin: 0;">
+                                                            <input type="hidden" name="_csrf" value="<?= Html::encode($csrfToken) ?>">
+                                                            <input type="hidden" name="destination_id" value="<?= $d->getId() ?>">
+                                                            <button type="submit" class="rs-btn rs-btn--warning rs-btn--sm" title="Fetch the latest Google Business Profile status for this post without creating a duplicate">
+                                                                <span class="glyphicon glyphicon-refresh"></span> Verify Google Status
+                                                            </button>
+                                                        </form>
+                                                    <?php elseif (str_starts_with($d->getErrorMessage() ?? '', 'Ambiguous delivery:')): ?>
                                                         <a href="<?= \App\Environment::url('/social-post/view?id=' . $p->getId()) ?>" class="rs-btn rs-btn--warning rs-btn--sm" title="Ambiguous network failure requires verification before override">
                                                             <span class="glyphicon glyphicon-alert"></span> Review & Override
                                                         </a>

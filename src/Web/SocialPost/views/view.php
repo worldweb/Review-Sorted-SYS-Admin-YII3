@@ -265,16 +265,7 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                     <td style="text-align: right; white-space: nowrap;">
                                         <?php if ($d->isFailed() && $d->getErrorMessage() !== 'Cancelled by user'): ?>
                                             <?php if ($isAmbiguous): ?>
-                                                <?php
-                                                $recoverableGoogleId = '';
-                                                if ($plat === 'google') {
-                                                    $recoverableGoogleId = trim((string) ($d->getRemotePostId() ?? ''));
-                                                    if ($recoverableGoogleId === '' && preg_match('#(accounts/[^/\s\)]+/locations/[^/\s\)]+/localPosts/[^/\s\)]+)#', (string) ($d->getErrorMessage() ?? ''), $m)) {
-                                                        $recoverableGoogleId = $m[1];
-                                                    }
-                                                }
-                                                ?>
-                                                <?php if ($recoverableGoogleId !== ''): ?>
+                                                <?php if ($d->isVerifyGoogleStatusEligible()): ?>
                                                     <form method="post" action="<?= \App\Environment::url('/social-post/retry?id=' . $model->getId()) ?>" style="display: inline-block; margin: 0;">
                                                         <input type="hidden" name="_csrf" value="<?= Html::encode($csrfToken) ?>">
                                                         <input type="hidden" name="destination_id" value="<?= $d->getId() ?>">
@@ -290,7 +281,7 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                                     $remainingMinutes = (int) ceil($remainingSeconds / 60);
                                                     ?>
                                                     <button type="button" class="rs-btn rs-btn--warning rs-btn--sm" onclick="openAmbiguousModal(<?= $d->getId() ?>)">
-                                                        <span class="glyphicon glyphicon-alert"></span> Verify & Override
+                                                        <span class="glyphicon glyphicon-alert"></span> Review & Override
                                                     </button>
 
                                                 <!-- Ambiguous Override Modal Dialog -->
