@@ -49,12 +49,12 @@ if (!empty($api->getClientJson())) {
 
     <?php if ($flash->has('success')): ?>
         <div class="rs-alert rs-alert--success rs-mb-4" role="alert">
-            <?= Html::encode((string) $flash->get('success')) ?>
+            <?= Html::encode(implode(' ', (array) $flash->get('success'))) ?>
         </div>
     <?php endif; ?>
     <?php if ($flash->has('error')): ?>
         <div class="rs-alert rs-alert--danger rs-mb-4" role="alert">
-            <?= Html::encode((string) $flash->get('error')) ?>
+            <?= Html::encode(implode(' ', (array) $flash->get('error'))) ?>
         </div>
     <?php endif; ?>
 
