@@ -38,6 +38,13 @@ return [
             Route::methods(['GET', 'POST'], '/site/reset-password')
                 ->action(Web\Auth\ResetPasswordAction::class)
                 ->name('site_reset_password'),
+            // WordPress Plugin API v1 endpoints (legacy Yii2 compatibility)
+            Route::post('/v1/account/check-key')
+                ->action(Web\Api\V1\AccountCheckKeyAction::class)
+                ->name('api_v1_account_check_key'),
+            Route::post('/v1/review/import')
+                ->action(Web\Api\V1\ReviewImportAction::class)
+                ->name('api_v1_review_import'),
 
             // User Management Routes
             Route::get('/users')

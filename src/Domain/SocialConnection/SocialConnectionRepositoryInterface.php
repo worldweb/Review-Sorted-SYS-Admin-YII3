@@ -144,6 +144,17 @@ interface SocialConnectionRepositoryInterface
     public function linkGoogleLocations(array $serviceConfigIds, ?TenantContextInterface $context = null): bool;
 
     /**
+     * Dynamically resolves the plugin service ID from the `service` table (`class = 'plugin'`).
+     */
+    public function findPluginServiceId(): ?int;
+
+    /**
+     * Finds or creates a ServiceConfig for an external WordPress plugin website.
+     * Scoped by (account_id, service_id, page_id).
+     */
+    public function findOrCreatePluginSiteConfig(int $accountId, int $serviceId, string $site): ?ServiceConfig;
+
+    /**
      * Find unlinked Google locations (linked = 0) for the current tenant.
      *
      * @return array<int, ServiceConfig>

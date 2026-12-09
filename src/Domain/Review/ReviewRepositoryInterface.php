@@ -100,7 +100,7 @@ interface ReviewRepositoryInterface
     /**
      * Finds a review by its external platform object ID (Google reviewId or Facebook open_graph_story.id).
      */
-    public function findReviewByObjectId(string $objId): ?Review;
+    public function findReviewByObjectId(string $objId, ?int $serviceConfigId = null): ?Review;
 
     /**
      * Finds a review by customer details for Google duplicate fallback.
@@ -113,7 +113,7 @@ interface ReviewRepositoryInterface
      * @param array<string, mixed> $data
      * @return array{review_id: int, action: string, changed: bool}
      */
-    public function upsertReview(array $data): array;
+    public function upsertReview(array $data, ?int $serviceConfigId = null): array;
 
     /**
      * Idempotently imports or updates an external review reply comment (e.g. from Google or Facebook).

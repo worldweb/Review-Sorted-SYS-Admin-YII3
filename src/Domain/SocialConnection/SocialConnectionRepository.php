@@ -815,4 +815,60 @@ final class SocialConnectionRepository implements SocialConnectionRepositoryInte
             return false;
         }
     }
+
+    public function findPluginServiceId(): ?int
+    {
+        $row = (new Query($this->db))
+            ->select(['id'])
+            ->from('{{%service}}')
+            ->where(['class' => 'plugin'])
+            ->one();
+
+        return ($row !== false && $row !== null && isset($row['id'])) ? (int) $row['id'] : null;
+    }
+
+    public function findOrCreatePluginSiteConfig(int $accountId, int $serviceId, string $site): ?ServiceConfig
+    {
+        $normalizedSite = rtrim(trim($site), '/');
+        if ($accountId <= 0 || $serviceId <= 0 || $normalizedSite === '') {
+            return null;
+        }
+
+        $existing = (new Query($this->db))
+            ->from('{{%service_config}}')
+            ->where([
+                'account_id' => $accountId,
+                'service_id' => $serviceId,
+                'page_id' => $normalizedSite,
+            ])
+            ->one();
+
+        if ($existing !== false && $existing !== null) {
+            return ServiceConfig::fromDatabaseRow($existing);
+        }
+
+        $now = time();
+        $this->db->createCommand()->insert('{{%service_config}}', [
+            'account_id' => $accountId,
+            'service_id' => $serviceId,
+            'page_id' => $normalizedSite,
+            'page_name' => $normalizedSite,
+            'label' => 'External site: ' . $normalizedSite,
+            'linked' => ServiceConfig::LINKED_YES,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ])->execute();
+
+        $newId = (int) $this->db->getLastInsertID();
+        if ($newId <= 0) {
+            return null;
+        }
+
+        $created = (new Query($this->db))
+            ->from('{{%service_config}}')
+            ->where(['id' => $newId])
+            ->one();
+
+        return ($created !== false && $created !== null) ? ServiceConfig::fromDatabaseRow($created) : null;
+    }
 }

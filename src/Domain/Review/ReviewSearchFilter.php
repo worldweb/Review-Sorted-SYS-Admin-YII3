@@ -11,6 +11,7 @@ namespace App\Domain\Review;
 final class ReviewSearchFilter
 {
     public const VIRTUAL_SERV_INSTAGRAM = -1;
+    public const VIRTUAL_SERV_PLUGIN = -2;
 
     public function __construct(
         private ?int $serviceConfigId = null,

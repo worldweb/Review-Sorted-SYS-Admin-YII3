@@ -105,6 +105,8 @@ final class ReviewRepository implements ReviewRepositoryInterface
             } elseif ($filter->getServiceId() === ReviewSearchFilter::VIRTUAL_SERV_INSTAGRAM) {
                 $query->andWhere(['sc.service_id' => 2])
                     ->andWhere(['sub.type' => 'instagram']);
+            } elseif ($filter->getServiceId() === ReviewSearchFilter::VIRTUAL_SERV_PLUGIN) {
+                $query->andWhere(['s.class' => 'plugin']);
             }
         }
 
@@ -290,6 +292,7 @@ final class ReviewRepository implements ReviewRepositoryInterface
             1 => 'Google MyBusiness',
             2 => 'Facebook',
             ReviewSearchFilter::VIRTUAL_SERV_INSTAGRAM => 'Instagram',
+            ReviewSearchFilter::VIRTUAL_SERV_PLUGIN => 'Plugin',
         ];
     }
 
@@ -617,13 +620,18 @@ final class ReviewRepository implements ReviewRepositoryInterface
         return $reviews;
     }
 
-    public function findReviewByObjectId(string $objId): ?Review
+    public function findReviewByObjectId(string $objId, ?int $serviceConfigId = null): ?Review
     {
-        $row = (new Query($this->db))
+        $query = (new Query($this->db))
             ->select(['r.*'])
             ->from(['r' => '{{%review}}'])
-            ->where(['r.obj_id' => $objId])
-            ->one();
+            ->where(['r.obj_id' => $objId]);
+
+        if ($serviceConfigId !== null && $serviceConfigId > 0) {
+            $query->andWhere(['r.service_config_id' => $serviceConfigId]);
+        }
+
+        $row = $query->one();
 
         return ($row !== false && $row !== null) ? Review::fromDatabaseRow($row) : null;
     }
@@ -647,18 +655,20 @@ final class ReviewRepository implements ReviewRepositoryInterface
         return ($row !== false && $row !== null) ? Review::fromDatabaseRow($row) : null;
     }
 
-    public function upsertReview(array $data): array
+    public function upsertReview(array $data, ?int $serviceConfigId = null): array
     {
         $objId = trim((string) ($data['obj_id'] ?? ''));
         if ($objId === '') {
             return ['review_id' => 0, 'action' => 'failed', 'changed' => false];
         }
 
-        $lockKey = 'sys_rev_upsert_' . md5($objId);
+        $lockKey = ($serviceConfigId !== null && $serviceConfigId > 0)
+            ? 'sys_rev_upsert_' . md5($serviceConfigId . ':' . $objId)
+            : 'sys_rev_upsert_' . md5($objId);
         $this->db->createCommand('SELECT GET_LOCK(:name, 10)', [':name' => $lockKey])->execute();
 
         try {
-            $existing = $this->findReviewByObjectId($objId);
+            $existing = $this->findReviewByObjectId($objId, $serviceConfigId);
 
             // Google fallback check matching legacy Yii 2
             $isGoogle = !empty($data['is_google']);

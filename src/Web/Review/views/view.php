@@ -178,7 +178,20 @@ if ($decodedQ !== '') {
 
                     <div class="rs-review-content">
                         <div class="rs-review-text rs-text-main rs-line-height-lg" style="font-size: 16px; line-height: 1.6;">
-                            <?= !empty(trim($review->getReviewText())) ? nl2br(Html::encode($review->getReviewText())) : '<span class="rs-text-muted rs-font-italic">No review text provided.</span>' ?>
+                            <?php
+                            $rawReviewText = trim($review->getReviewText());
+                            if ($rawReviewText !== '') {
+                                $encodedText = Html::encode($review->getReviewText());
+                                $safeFormatting = str_ireplace(
+                                    ['&lt;strong&gt;', '&lt;/strong&gt;', '&lt;b&gt;', '&lt;/b&gt;', '&lt;em&gt;', '&lt;/em&gt;', '&lt;i&gt;', '&lt;/i&gt;', '&lt;br&gt;', '&lt;br/&gt;', '&lt;br /&gt;'],
+                                    ['<strong>', '</strong>', '<b>', '</b>', '<em>', '</em>', '<i>', '</i>', '<br>', '<br>', '<br>'],
+                                    $encodedText
+                                );
+                                echo nl2br($safeFormatting);
+                            } else {
+                                echo '<span class="rs-text-muted rs-font-italic">No review text provided.</span>';
+                            }
+                            ?>
                         </div>
                         <?php if ($img !== null): ?>
                             <div class="rs-review-image-wrapper rs-mt-4">
@@ -274,7 +287,9 @@ if ($decodedQ !== '') {
             <!-- Single Review Reply Composer Card -->
             <?php
             $isPlugin = str_contains(strtolower($platformDisplay), 'plugin');
-            $canReplyDirectly = $review->getType() !== Review::TYPE_MENTION && $review->isServiceReady() && !$isPlugin;
+            $isPluginReview = strtolower((string) ($review->getServiceLabel() ?? '')) === 'plugin'
+                || strtolower((string) ($review->getReviewService() ?? '')) === 'plugin';
+            $canReplyDirectly = !$isPluginReview && $review->getType() !== Review::TYPE_MENTION && $review->isServiceReady() && !$isPlugin;
             ?>
 
             <?php if ($canReplyDirectly): ?>
