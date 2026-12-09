@@ -24,6 +24,7 @@ final readonly class PlatformDispatchResult
         private ?string $errorMessage = null,
         private ?int $retryAfterSeconds = null,
         private ?array $rawResponse = null,
+        private bool $verifiedWithResponse = false,
     ) {
     }
 
@@ -85,6 +86,25 @@ final readonly class PlatformDispatchResult
         );
     }
 
+    public static function pendingVerification(
+        string $remotePostId,
+        string $message,
+        ?int $httpStatusCode = 200,
+        ?int $retryAfterSeconds = 60,
+        ?array $rawResponse = null,
+        bool $verifiedWithResponse = true,
+    ): self {
+        return new self(
+            outcome: DispatchOutcome::PENDING_VERIFICATION,
+            remotePostId: $remotePostId,
+            httpStatusCode: $httpStatusCode,
+            errorMessage: $message,
+            retryAfterSeconds: $retryAfterSeconds,
+            rawResponse: self::sanitizeResponse($rawResponse),
+            verifiedWithResponse: $verifiedWithResponse,
+        );
+    }
+
     public function getOutcome(): DispatchOutcome
     {
         return $this->outcome;
@@ -136,6 +156,16 @@ final readonly class PlatformDispatchResult
     public function isPermanentFailure(): bool
     {
         return $this->outcome->isPermanentFailure();
+    }
+
+    public function isPendingVerification(): bool
+    {
+        return $this->outcome->isPendingVerification();
+    }
+
+    public function isVerifiedWithResponse(): bool
+    {
+        return $this->verifiedWithResponse;
     }
 
     /**

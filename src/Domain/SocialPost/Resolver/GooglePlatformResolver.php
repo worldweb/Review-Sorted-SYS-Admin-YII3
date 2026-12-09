@@ -215,45 +215,71 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
         try {
             $response = $this->googleClient->getLocalPost($remoteId, $accessToken);
         } catch (GoogleNetworkException $e) {
-            return PlatformDispatchResult::temporaryFailure(
+            return PlatformDispatchResult::pendingVerification(
+                $remoteId,
                 sprintf('Google Business Profile status check timed out for (%s): %s', $remoteId, $e->getMessage()),
                 null,
-                300,
+                60,
                 null,
-                $remoteId
+                false
             );
         } catch (GoogleApiException $e) {
             $statusCode = $e->getHttpStatusCode();
-            if ($statusCode === 401) {
+            if ($e->isAuthError()) {
                 return PlatformDispatchResult::permanentFailure(
-                    sprintf('Google OAuth authentication failed (HTTP 401) while verifying post (%s). Please reconnect your Google Business Profile channel.', $remoteId),
-                    401,
-                    null,
+                    sprintf('Google OAuth authentication failed (HTTP %d) while verifying post (%s). Please reconnect your Google Business Profile channel.', $statusCode, $remoteId),
+                    $statusCode,
+                    $e->getRawError(),
                     $remoteId
                 );
             }
-            if ($statusCode === 404) {
+            if ($e->isPermissionError()) {
                 return PlatformDispatchResult::permanentFailure(
-                    sprintf('Google Business Profile post (%s) was NOT FOUND (HTTP 404). Manual verification is required before any new publishing attempt.', $remoteId),
+                    sprintf('Google Business Profile permission denied (HTTP %d) while verifying post (%s). Please verify Google account location permissions.', $statusCode, $remoteId),
+                    $statusCode,
+                    $e->getRawError(),
+                    $remoteId
+                );
+            }
+            if ($e->isNotFound()) {
+                return PlatformDispatchResult::permanentFailure(
+                    sprintf('Google Business Profile post (%s) could not be located (HTTP 404). It may have been deleted or access changed.', $remoteId),
                     404,
-                    null,
+                    $e->getRawError(),
                     $remoteId
                 );
             }
-            if ($statusCode === 429 || $statusCode >= 500) {
-                return PlatformDispatchResult::temporaryFailure(
+            if ($e->isRateLimit()) {
+                $retryAfter = $e->getRetryAfterSeconds() ?? 0;
+                $backoff = min(900, 60 * (2 ** min($destination->getVerificationAttempts(), 4)));
+                $delay = max($retryAfter, $backoff) + random_int(0, 30);
+                return PlatformDispatchResult::pendingVerification(
+                    $remoteId,
+                    sprintf('Google Business Profile rate limit (HTTP 429) while verifying (%s); retrying in %ds.', $remoteId, $delay),
+                    429,
+                    $delay,
+                    $e->getRawError(),
+                    false
+                );
+            }
+            if ($e->isServerCrash() || $statusCode >= 500) {
+                return PlatformDispatchResult::pendingVerification(
+                    $remoteId,
                     sprintf('Google Business Profile status check temporarily unavailable (HTTP %d) for (%s).', $statusCode, $remoteId),
                     $statusCode,
-                    300,
-                    null,
-                    $remoteId
+                    60,
+                    $e->getRawError(),
+                    false
                 );
             }
 
-            return PlatformDispatchResult::ambiguousFailure(
-                sprintf('Ambiguous delivery: Unable to verify existing Google post (%s): %s', $remoteId, $e->getMessage()),
+            return PlatformDispatchResult::pendingVerification(
+                $remoteId,
+                sprintf('Google Business Profile status check encountered an unexpected response (HTTP %d) for (%s): %s', $statusCode, $remoteId, $e->getMessage()),
                 $statusCode,
-                $remoteId
+                60,
+                $e->getRawError(),
+                false
             );
         }
 
@@ -275,27 +301,38 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
         }
 
         if ($state === 'PROCESSING') {
-            return PlatformDispatchResult::temporaryFailure(
+            return PlatformDispatchResult::pendingVerification(
+                $remoteId,
                 sprintf(
-                    'Google Business Profile post (%s) is still in PROCESSING state; scheduled for status verification.',
+                    'Google Business Profile post (%s) is still in PROCESSING state; scheduled for 1-minute status verification.',
                     $remoteId
                 ),
                 200,
-                300,
+                60,
                 $response,
-                $remoteId
+                true
             );
         }
 
         $stateLabel = $state !== '' ? $state : 'MISSING';
-        return PlatformDispatchResult::ambiguousFailure(
+        $this->logger?->warning(sprintf(
+            '[GooglePlatformResolver] Destination #%d post %s returned unresolved state (%s); continuing 1-minute verification.',
+            $destId,
+            $remoteId,
+            $stateLabel
+        ));
+
+        return PlatformDispatchResult::pendingVerification(
+            $remoteId,
             sprintf(
-                'Ambiguous delivery: Google Business Profile post (%s) has unconfirmed state (%s).',
+                'Google Business Profile post (%s) returned unresolved state (%s); continuing status verification.',
                 $remoteId,
                 $stateLabel
             ),
             200,
-            $remoteId
+            60,
+            $response,
+            true
         );
     }
 
@@ -490,41 +527,45 @@ final class GooglePlatformResolver implements SocialPlatformResolverInterface
 
             if ($state === 'PROCESSING') {
                 $this->logger?->info(sprintf(
-                    '[GooglePlatformResolver] Destination #%d post %s is PROCESSING; scheduling delayed status verification.',
+                    '[GooglePlatformResolver] Destination #%d post %s is PROCESSING; transitioning to automatic 1-minute verification.',
                     $destId,
                     $remoteId
                 ));
 
-                return PlatformDispatchResult::temporaryFailure(
+                return PlatformDispatchResult::pendingVerification(
+                    $remoteId,
                     sprintf(
-                        'Google Business Profile created post (%s) in PROCESSING state; scheduled for status verification.',
+                        'Google Business Profile created post (%s) in PROCESSING state; scheduled for automatic status verification.',
                         $remoteId
                     ),
                     200,
-                    300,
+                    60,
                     $response,
-                    $remoteId
+                    true
                 );
             }
 
             if ($state !== 'LIVE') {
                 $stateLabel = $state !== '' ? $state : 'MISSING';
                 $this->logger?->warning(sprintf(
-                    '[GooglePlatformResolver] Destination #%d created on Google Business Profile %s (Remote ID: %s) with unconfirmed state: %s',
+                    '[GooglePlatformResolver] Destination #%d created on Google Business Profile %s (Remote ID: %s) with unresolved state: %s',
                     $destId,
                     $parent,
                     $remoteId,
                     $stateLabel
                 ));
 
-                return PlatformDispatchResult::ambiguousFailure(
+                return PlatformDispatchResult::pendingVerification(
+                    $remoteId,
                     sprintf(
-                        'Ambiguous delivery: Google Business Profile created post (%s) with unconfirmed state (%s).',
+                        'Google Business Profile created post (%s) with unresolved state (%s); scheduled for automatic status verification.',
                         $remoteId,
                         $stateLabel
                     ),
                     200,
-                    $remoteId
+                    60,
+                    $response,
+                    true
                 );
             }
 

@@ -196,10 +196,14 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
 
         $rows = (new Query($this->db))
             ->from('{{%social_post_destination}}')
-            ->where(['status' => SocialPostDestination::STATUS_QUEUED])
+            ->where(['status' => [SocialPostDestination::STATUS_QUEUED, SocialPostDestination::STATUS_VERIFYING]])
             ->andWhere(['<=', 'scheduled_at', date('Y-m-d H:i:s')])
             ->andWhere(['platform' => $supportedPlatforms])
-            ->orderBy(['id' => SORT_ASC])
+            ->orderBy([
+                new \Yiisoft\Db\Expression\Expression("CASE WHEN status = 'queued' THEN 0 ELSE 1 END ASC"),
+                'scheduled_at' => SORT_ASC,
+                'id' => SORT_ASC,
+            ])
             ->limit($limit)
             ->all();
 
@@ -217,13 +221,33 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
         $affected = $this->db->createCommand(
             'UPDATE {{%social_post_destination}} ' .
             'SET status = :proc, locked_at = :lockTime, updated_at = :now ' .
-            'WHERE id = :id AND status = :queued',
+            'WHERE id = :id AND status IN (:queued, :verifying)',
             [
                 ':proc' => SocialPostDestination::STATUS_PROCESSING,
                 ':lockTime' => $lockTime,
                 ':now' => $now,
                 ':id' => $id,
                 ':queued' => SocialPostDestination::STATUS_QUEUED,
+                ':verifying' => SocialPostDestination::STATUS_VERIFYING,
+            ]
+        )->execute();
+
+        return $affected > 0;
+    }
+
+    public function claimVerifyingDestination(int $id, string $lockTime): bool
+    {
+        $now = time();
+        $affected = $this->db->createCommand(
+            'UPDATE {{%social_post_destination}} ' .
+            'SET status = :proc, locked_at = :lockTime, updated_at = :now ' .
+            'WHERE id = :id AND status = :verifying AND locked_at IS NULL',
+            [
+                ':proc' => SocialPostDestination::STATUS_PROCESSING,
+                ':lockTime' => $lockTime,
+                ':now' => $now,
+                ':id' => $id,
+                ':verifying' => SocialPostDestination::STATUS_VERIFYING,
             ]
         )->execute();
 
@@ -255,17 +279,33 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
         $now = time();
         $nowDate = date('Y-m-d H:i:s');
 
-        // Path 1: If remote_post_id exists, recover as published
+        // Path 1a: Non-Google platforms with remote_post_id recover as published (preserve FB/IG behavior)
         $recoveredPublished = $this->db->createCommand(
             'UPDATE {{%social_post_destination}} ' .
             'SET status = :pub, published_at = COALESCE(published_at, :nowDate), locked_at = NULL, updated_at = :now ' .
-            'WHERE status = :proc AND locked_at <= :staleThreshold AND remote_post_id IS NOT NULL',
+            'WHERE status = :proc AND locked_at <= :staleThreshold AND remote_post_id IS NOT NULL AND platform != :google',
             [
                 ':pub' => SocialPostDestination::STATUS_PUBLISHED,
                 ':nowDate' => $nowDate,
                 ':now' => $now,
                 ':proc' => SocialPostDestination::STATUS_PROCESSING,
                 ':staleThreshold' => $staleThreshold,
+                ':google' => SocialPostDestination::PLATFORM_GOOGLE,
+            ]
+        )->execute();
+
+        // Path 1b: Google destinations with remote_post_id must NEVER be auto-published; recover to verifying
+        $recoveredGoogleVerifying = $this->db->createCommand(
+            'UPDATE {{%social_post_destination}} ' .
+            'SET status = :verifying, scheduled_at = :nowDate, locked_at = NULL, updated_at = :now ' .
+            'WHERE status = :proc AND locked_at <= :staleThreshold AND remote_post_id IS NOT NULL AND platform = :google',
+            [
+                ':verifying' => SocialPostDestination::STATUS_VERIFYING,
+                ':nowDate' => $nowDate,
+                ':now' => $now,
+                ':proc' => SocialPostDestination::STATUS_PROCESSING,
+                ':staleThreshold' => $staleThreshold,
+                ':google' => SocialPostDestination::PLATFORM_GOOGLE,
             ]
         )->execute();
 
@@ -283,7 +323,7 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
             ]
         )->execute();
 
-        return $recoveredPublished + $recoveredAmbiguous;
+        return $recoveredPublished + $recoveredGoogleVerifying + $recoveredAmbiguous;
     }
 
     public function markDestinationPublished(int $id, string $remotePostId, string $lockTime): bool
@@ -341,6 +381,78 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
         return $affected > 0;
     }
 
+    public function rescheduleToVerifying(
+        int $id,
+        string $remotePostId,
+        int $verificationAttempts,
+        int $delaySeconds,
+        string $lockTime,
+        bool $updateLastVerifiedAt = true,
+        ?string $errorMessage = null,
+    ): bool {
+        $cleanRemoteId = trim($remotePostId);
+        if ($cleanRemoteId === '') {
+            return false;
+        }
+
+        $now = time();
+        $nowDate = date('Y-m-d H:i:s', $now);
+        $nextScheduledAt = date('Y-m-d H:i:s', $now + max(1, $delaySeconds));
+
+        $sql = 'UPDATE {{%social_post_destination}} ' .
+               'SET status = :verifying, remote_post_id = :remoteId, verification_attempts = :verAttempts, ' .
+               'scheduled_at = :schedAt, error_message = :err, locked_at = NULL, updated_at = :now';
+        $params = [
+            ':verifying' => SocialPostDestination::STATUS_VERIFYING,
+            ':remoteId' => $cleanRemoteId,
+            ':verAttempts' => $verificationAttempts,
+            ':schedAt' => $nextScheduledAt,
+            ':err' => $errorMessage,
+            ':now' => $now,
+            ':id' => $id,
+            ':proc' => SocialPostDestination::STATUS_PROCESSING,
+            ':lockTime' => $lockTime,
+        ];
+
+        if ($updateLastVerifiedAt) {
+            $sql .= ', last_verified_at = :lastVerifiedAt';
+            $params[':lastVerifiedAt'] = $nowDate;
+        }
+
+        $sql .= ' WHERE id = :id AND status = :proc AND locked_at = :lockTime';
+
+        return $this->db->createCommand($sql, $params)->execute() > 0;
+    }
+
+    public function requeueGoogleAuthFailedDestinations(int $serviceConfigId): int
+    {
+        if ($serviceConfigId <= 0) {
+            return 0;
+        }
+
+        $now = time();
+        $nowDate = date('Y-m-d H:i:s', $now);
+
+        return $this->db->createCommand(
+            'UPDATE {{%social_post_destination}} ' .
+            'SET status = :verifying, scheduled_at = :nowDate, error_message = NULL, locked_at = NULL, updated_at = :now ' .
+            'WHERE service_config_id = :configId AND platform = :google AND status = :failed ' .
+            'AND remote_post_id IS NOT NULL AND remote_post_id != "" ' .
+            'AND (error_message LIKE :auth1 OR error_message LIKE :auth2 OR error_message LIKE :auth3)',
+            [
+                ':verifying' => SocialPostDestination::STATUS_VERIFYING,
+                ':nowDate' => $nowDate,
+                ':now' => $now,
+                ':configId' => $serviceConfigId,
+                ':google' => SocialPostDestination::PLATFORM_GOOGLE,
+                ':failed' => SocialPostDestination::STATUS_FAILED,
+                ':auth1' => '%HTTP 401%',
+                ':auth2' => '%OAuth%',
+                ':auth3' => '%authentication failed%',
+            ]
+        )->execute();
+    }
+
     public function rescheduleDestination(int $id, int $retryCount, int $delaySeconds, string $lockTime, ?string $remotePostId = null): bool
     {
         $now = time();
@@ -369,6 +481,78 @@ final class SocialPostRepository implements SocialPostRepositoryInterface
         $affected = $this->db->createCommand($sql, $params)->execute();
 
         return $affected > 0;
+    }
+
+    public function rescheduleToVerifying(
+        int $id,
+        string $remotePostId,
+        int $verificationAttempts,
+        int $delaySeconds,
+        string $lockTime,
+        bool $updateLastVerifiedAt = true,
+        ?string $errorMessage = null,
+    ): bool {
+        $cleanRemoteId = trim($remotePostId);
+        if ($cleanRemoteId === '') {
+            return false;
+        }
+
+        $now = time();
+        $nowDate = date('Y-m-d H:i:s', $now);
+        $nextScheduledAt = date('Y-m-d H:i:s', $now + max(1, $delaySeconds));
+
+        $sql = 'UPDATE {{%social_post_destination}} ' .
+               'SET status = :verifying, remote_post_id = :remoteId, verification_attempts = :verAttempts, ' .
+               'scheduled_at = :schedAt, error_message = :err, locked_at = NULL, updated_at = :now';
+        $params = [
+            ':verifying' => SocialPostDestination::STATUS_VERIFYING,
+            ':remoteId' => $cleanRemoteId,
+            ':verAttempts' => $verificationAttempts,
+            ':schedAt' => $nextScheduledAt,
+            ':err' => $errorMessage,
+            ':now' => $now,
+            ':id' => $id,
+            ':proc' => SocialPostDestination::STATUS_PROCESSING,
+            ':lockTime' => $lockTime,
+        ];
+
+        if ($updateLastVerifiedAt) {
+            $sql .= ', last_verified_at = :lastVerifiedAt';
+            $params[':lastVerifiedAt'] = $nowDate;
+        }
+
+        $sql .= ' WHERE id = :id AND status = :proc AND locked_at = :lockTime';
+
+        return $this->db->createCommand($sql, $params)->execute() > 0;
+    }
+
+    public function requeueGoogleAuthFailedDestinations(int $serviceConfigId): int
+    {
+        if ($serviceConfigId <= 0) {
+            return 0;
+        }
+
+        $now = time();
+        $nowDate = date('Y-m-d H:i:s', $now);
+
+        return $this->db->createCommand(
+            'UPDATE {{%social_post_destination}} ' .
+            'SET status = :verifying, scheduled_at = :nowDate, error_message = NULL, locked_at = NULL, updated_at = :now ' .
+            'WHERE service_config_id = :configId AND platform = :google AND status = :failed ' .
+            'AND remote_post_id IS NOT NULL AND remote_post_id != "" ' .
+            'AND (error_message LIKE :auth1 OR error_message LIKE :auth2 OR error_message LIKE :auth3)',
+            [
+                ':verifying' => SocialPostDestination::STATUS_VERIFYING,
+                ':nowDate' => $nowDate,
+                ':now' => $now,
+                ':configId' => $serviceConfigId,
+                ':google' => SocialPostDestination::PLATFORM_GOOGLE,
+                ':failed' => SocialPostDestination::STATUS_FAILED,
+                ':auth1' => '%HTTP 401%',
+                ':auth2' => '%OAuth%',
+                ':auth3' => '%authentication failed%',
+            ]
+        )->execute();
     }
 
     public function findDestinationById(int $destinationId, ?TenantContextInterface $context = null): ?SocialPostDestination

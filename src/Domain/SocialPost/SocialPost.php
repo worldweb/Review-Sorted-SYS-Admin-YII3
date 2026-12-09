@@ -214,7 +214,7 @@ final class SocialPost
                 $cancelled++;
             } elseif ($dest->getStatus() === SocialPostDestination::STATUS_PUBLISHED) {
                 $published++;
-            } elseif ($dest->getStatus() === SocialPostDestination::STATUS_PROCESSING) {
+            } elseif ($dest->getStatus() === SocialPostDestination::STATUS_PROCESSING || $dest->getStatus() === SocialPostDestination::STATUS_VERIFYING) {
                 $processing++;
             } elseif ($dest->getStatus() === SocialPostDestination::STATUS_FAILED) {
                 $failed++;
@@ -258,7 +258,7 @@ final class SocialPost
             return SocialPostDestination::STATUS_FAILED;
         }
 
-        if (in_array(SocialPostDestination::STATUS_PROCESSING, $statuses, true)) {
+        if (in_array(SocialPostDestination::STATUS_PROCESSING, $statuses, true) || in_array(SocialPostDestination::STATUS_VERIFYING, $statuses, true)) {
             return SocialPostDestination::STATUS_PROCESSING;
         }
 

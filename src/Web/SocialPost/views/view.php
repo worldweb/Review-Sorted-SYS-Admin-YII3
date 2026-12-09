@@ -227,8 +227,14 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                             echo '<span class="rs-badge rs-badge--success">Published</span>';
                                         } elseif ($d->isFailed()) {
                                             echo '<span class="rs-badge rs-badge--danger">Failed</span>';
+                                        } elseif ($d->isVerifying()) {
+                                            if (!empty($d->getErrorMessage())) {
+                                                echo '<span class="rs-badge rs-badge--warning">Verification pending</span>';
+                                            } else {
+                                                echo '<span class="rs-badge rs-badge--info">Verifying with Google</span>';
+                                            }
                                         } elseif ($d->isProcessing()) {
-                                            echo '<span class="rs-badge rs-badge--info">Processing</span>';
+                                            echo '<span class="rs-badge rs-badge--info">Publishing</span>';
                                         } else {
                                             echo '<span class="rs-badge rs-badge--warning">Queued</span>';
                                         }
@@ -249,6 +255,11 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                             }
                                         } elseif ($d->isPublished()) {
                                             $label .= ' <span class="rs-badge rs-badge--success" style="font-size:10px;">Completed</span>';
+                                        } elseif ($d->isVerifying()) {
+                                            $label .= ' <span class="rs-badge rs-badge--info" style="font-size:10px;">Verify #' . ((int) $d->getVerificationAttempts()) . '</span>';
+                                            if ($d->getLastVerifiedAt() !== null) {
+                                                $label .= '<br><span class="rs-text-sm rs-text-muted">Last checked: ' . Html::encode($d->getLastVerifiedAt()) . '</span>';
+                                            }
                                         }
                                         echo $label;
                                         ?>
@@ -263,7 +274,15 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                         <?php endif; ?>
                                     </td>
                                     <td style="text-align: right; white-space: nowrap;">
-                                        <?php if ($d->isFailed() && $d->getErrorMessage() !== 'Cancelled by user'): ?>
+                                        <?php if ($d->isVerifyGoogleStatusEligible()): ?>
+                                            <form method="post" action="<?= \App\Environment::url('/social-post/retry?id=' . $model->getId()) ?>" style="display: inline-block; margin: 0;">
+                                                <input type="hidden" name="_csrf" value="<?= Html::encode($csrfToken) ?>">
+                                                <input type="hidden" name="destination_id" value="<?= $d->getId() ?>">
+                                                <button type="submit" class="rs-btn rs-btn--warning rs-btn--sm" title="Fetch the latest Google Business Profile status for this post without creating a duplicate">
+                                                    <span class="glyphicon glyphicon-refresh"></span> Verify Google Status
+                                                </button>
+                                            </form>
+                                        <?php elseif ($d->isFailed() && $d->getErrorMessage() !== 'Cancelled by user'): ?>
                                             <?php if ($isAmbiguous): ?>
                                                 <?php if ($d->isVerifyGoogleStatusEligible()): ?>
                                                     <form method="post" action="<?= \App\Environment::url('/social-post/retry?id=' . $model->getId()) ?>" style="display: inline-block; margin: 0;">

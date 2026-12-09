@@ -10,6 +10,7 @@ enum DispatchOutcome: string
     case TEMPORARY_FAILURE = 'temporary_failure';
     case PERMANENT_FAILURE = 'permanent_failure';
     case AMBIGUOUS_FAILURE = 'ambiguous_failure';
+    case PENDING_VERIFICATION = 'pending_verification';
 
     public function isSuccess(): bool
     {
@@ -29,6 +30,11 @@ enum DispatchOutcome: string
     public function isPermanentFailure(): bool
     {
         return $this === self::PERMANENT_FAILURE;
+    }
+
+    public function isPendingVerification(): bool
+    {
+        return $this === self::PENDING_VERIFICATION;
     }
 }
 

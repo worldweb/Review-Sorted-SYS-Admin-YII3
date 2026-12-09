@@ -6,6 +6,7 @@ namespace App\Web\SocialConnection\Action;
 
 use App\Domain\SocialConnection\Api;
 use App\Domain\SocialConnection\SocialConnectionRepositoryInterface;
+use App\Domain\SocialPost\SocialPostRepositoryInterface;
 use App\Security\TenantContextProviderInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
@@ -35,6 +36,7 @@ final class GoogleCallbackAction
         private ResponseFactoryInterface $responseFactory,
         ?ClientInterface $httpClient = null,
         ?LoggerInterface $logger = null,
+        private ?SocialPostRepositoryInterface $postRepo = null,
     ) {
         $this->httpClient = $httpClient ?? new Client([
             'timeout' => 30.0,
@@ -154,6 +156,14 @@ final class GoogleCallbackAction
 
                 if ($saved !== null) {
                     $savedCount++;
+                    $requeued = $this->postRepo?->requeueGoogleAuthFailedDestinations($saved->getId()) ?? 0;
+                    if ($requeued > 0) {
+                        $this->logger->info(sprintf(
+                            '[GoogleCallback] Resumed %d auth-failed Google verification destination(s) for ServiceConfig #%d.',
+                            $requeued,
+                            $saved->getId()
+                        ));
+                    }
                 }
             }
 

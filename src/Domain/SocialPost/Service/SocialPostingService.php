@@ -65,9 +65,19 @@ final class SocialPostingService implements SocialPostingServiceInterface
             return PlatformDispatchResult::permanentFailure($errorMsg);
         }
 
-        // 3. Dispatch to remote platform resolver
+        // 3. Dispatch or verify depending on whether destination already has a recoverable remote ID / verifying state
         try {
-            $result = $resolver->dispatch($post, $destination);
+            $remoteId = $destination->getRecoverableGoogleRemoteId();
+            if ($resolver instanceof \App\Domain\SocialPost\Resolver\GooglePlatformResolver && ($destination->isVerifying() || $remoteId !== '')) {
+                if ($remoteId === '') {
+                    $ambiguousMsg = 'Ambiguous delivery: Destination is in verifying state without a recoverable Google Remote ID.';
+                    $this->postRepo->markDestinationFailed($destId, $ambiguousMsg, $lockTime, isAmbiguous: true);
+                    return PlatformDispatchResult::ambiguousFailure($ambiguousMsg);
+                }
+                $result = $resolver->reconcileRemotePost($destination, $remoteId);
+            } else {
+                $result = $resolver->dispatch($post, $destination);
+            }
         } catch (Throwable $e) {
             // Unhandled network timeout or transport exception during dispatch:
             // Must be quarantined as AMBIGUOUS to protect against duplicate publishing.
@@ -88,6 +98,7 @@ final class SocialPostingService implements SocialPostingServiceInterface
             DispatchOutcome::TEMPORARY_FAILURE => $this->handleTemporaryFailure($destination, $result, $lockTime),
             DispatchOutcome::PERMANENT_FAILURE => $this->handlePermanentFailure($destination, $result, $lockTime),
             DispatchOutcome::AMBIGUOUS_FAILURE => $this->handleAmbiguousFailure($destination, $result, $lockTime),
+            DispatchOutcome::PENDING_VERIFICATION => $this->handlePendingVerification($destination, $result, $lockTime),
         };
     }
 
@@ -202,6 +213,58 @@ final class SocialPostingService implements SocialPostingServiceInterface
             '[SocialPostingService] Destination #%d quarantined as ambiguous failure: %s',
             $destId,
             $errorMsg
+        ));
+
+        return $result;
+    }
+
+    private function handlePendingVerification(
+        SocialPostDestination $destination,
+        PlatformDispatchResult $result,
+        string $lockTime,
+    ): PlatformDispatchResult {
+        $destId = $destination->getId();
+        $remotePostId = trim((string) ($result->getRemotePostId() ?? $destination->getRecoverableGoogleRemoteId()));
+
+        if ($remotePostId === '') {
+            $ambiguousMsg = 'Ambiguous delivery: Cannot enter verification without a valid Google Remote ID.';
+            $this->postRepo->markDestinationFailed($destId, $ambiguousMsg, $lockTime, isAmbiguous: true);
+            $this->logger?->warning(sprintf('[SocialPostingService] Destination #%d: %s', $destId, $ambiguousMsg));
+
+            return PlatformDispatchResult::ambiguousFailure($ambiguousMsg);
+        }
+
+        $nextAttempts = $destination->isVerifying()
+            ? $destination->getVerificationAttempts() + 1
+            : $destination->getVerificationAttempts();
+        $delaySeconds = max(60, $result->getRetryAfterSeconds() ?? 60);
+        $errorMsg = $result->isVerifiedWithResponse() ? null : $result->getErrorMessage();
+
+        $saved = $this->postRepo->rescheduleToVerifying(
+            id: $destId,
+            remotePostId: $remotePostId,
+            verificationAttempts: $nextAttempts,
+            delaySeconds: $delaySeconds,
+            lockTime: $lockTime,
+            updateLastVerifiedAt: $result->isVerifiedWithResponse(),
+            errorMessage: $errorMsg,
+        );
+
+        if (!$saved) {
+            $ambiguousMsg = sprintf(
+                'Ambiguous delivery: Remote post (%s) exists but verification state could not be persisted under lock.',
+                $remotePostId
+            );
+            $this->logger?->warning(sprintf('[SocialPostingService] Destination #%d: %s', $destId, $ambiguousMsg));
+            return PlatformDispatchResult::ambiguousFailure($ambiguousMsg, null, $remotePostId);
+        }
+
+        $this->logger?->info(sprintf(
+            '[SocialPostingService] Destination #%d scheduled for verification #%d in %ds (Remote ID: %s).',
+            $destId,
+            $nextAttempts,
+            $delaySeconds,
+            $remotePostId
         ));
 
         return $result;

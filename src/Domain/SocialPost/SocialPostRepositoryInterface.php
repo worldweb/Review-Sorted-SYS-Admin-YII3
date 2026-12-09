@@ -100,6 +100,20 @@ interface SocialPostRepositoryInterface
      */
     public function rescheduleDestination(int $id, int $retryCount, int $delaySeconds, string $lockTime, ?string $remotePostId = null): bool;
 
+    public function rescheduleToVerifying(
+        int $id,
+        string $remotePostId,
+        int $verificationAttempts,
+        int $delaySeconds,
+        string $lockTime,
+        bool $updateLastVerifiedAt = true,
+        ?string $errorMessage = null,
+    ): bool;
+
+    public function requeueGoogleAuthFailedDestinations(int $serviceConfigId): int;
+
+    public function claimVerifyingDestination(int $id, string $lockTime): bool;
+
     /**
      * Find a single destination by ID with tenant access check.
      */

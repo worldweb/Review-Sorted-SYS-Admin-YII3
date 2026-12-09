@@ -18,6 +18,7 @@ final class SocialPostDestination
 
     public const STATUS_QUEUED = 'queued';
     public const STATUS_PROCESSING = 'processing';
+    public const STATUS_VERIFYING = 'verifying';
     public const STATUS_PUBLISHED = 'published';
     public const STATUS_FAILED = 'failed';
 
@@ -52,6 +53,8 @@ final class SocialPostDestination
         private ?string $remotePostId = null,
         private ?string $errorMessage = null,
         private int $retryCount = 0,
+        private int $verificationAttempts = 0,
+        private ?string $lastVerifiedAt = null,
         private ?string $lockedAt = null,
         private int $createdAt = 0,
         private int $updatedAt = 0,
@@ -77,6 +80,8 @@ final class SocialPostDestination
             remotePostId: isset($row['remote_post_id']) ? (string) $row['remote_post_id'] : null,
             errorMessage: isset($row['error_message']) ? (string) $row['error_message'] : null,
             retryCount: (int) ($row['retry_count'] ?? 0),
+            verificationAttempts: (int) ($row['verification_attempts'] ?? 0),
+            lastVerifiedAt: isset($row['last_verified_at']) ? (string) $row['last_verified_at'] : null,
             lockedAt: isset($row['locked_at']) ? (string) $row['locked_at'] : null,
             createdAt: (int) ($row['created_at'] ?? 0),
             updatedAt: (int) ($row['updated_at'] ?? 0),
@@ -150,10 +155,17 @@ final class SocialPostDestination
 
     public function isVerifyGoogleStatusEligible(): bool
     {
+        if ($this->platform !== self::PLATFORM_GOOGLE || $this->getRecoverableGoogleRemoteId() === '') {
+            return false;
+        }
+
+        if ($this->isVerifying() && $this->lockedAt === null) {
+            return true;
+        }
+
         return $this->isFailed()
             && $this->errorMessage !== 'Cancelled by user'
-            && str_starts_with($this->errorMessage ?? '', 'Ambiguous delivery:')
-            && $this->getRecoverableGoogleRemoteId() !== '';
+            && str_starts_with($this->errorMessage ?? '', 'Ambiguous delivery:');
     }
 
     public function isQueued(): bool
@@ -164,6 +176,11 @@ final class SocialPostDestination
     public function isProcessing(): bool
     {
         return $this->status === self::STATUS_PROCESSING;
+    }
+
+    public function isVerifying(): bool
+    {
+        return $this->status === self::STATUS_VERIFYING;
     }
 
     public function isCancelled(): bool
@@ -194,6 +211,16 @@ final class SocialPostDestination
     public function getRetryCount(): int
     {
         return $this->retryCount;
+    }
+
+    public function getVerificationAttempts(): int
+    {
+        return $this->verificationAttempts;
+    }
+
+    public function getLastVerifiedAt(): ?string
+    {
+        return $this->lastVerifiedAt;
     }
 
     public function getLockedAt(): ?string

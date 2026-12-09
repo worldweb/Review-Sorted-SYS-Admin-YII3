@@ -842,6 +842,30 @@ return array (
         'autoIncrement' => false,
         'unsigned' => false,
       ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
     ),
     'indexes' => 
     array (
@@ -2676,6 +2700,30 @@ return array (
         'autoIncrement' => false,
         'unsigned' => false,
       ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
     ),
     'indexes' => 
     array (
@@ -3286,6 +3334,30 @@ return array (
         'autoIncrement' => false,
         'unsigned' => false,
       ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
     ),
     'indexes' => 
     array (
@@ -3370,6 +3442,30 @@ return array (
         'size' => 11,
         'scale' => NULL,
         'allowNull' => false,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
         'defaultValue' => NULL,
         'autoIncrement' => false,
         'unsigned' => false,
@@ -4161,6 +4257,30 @@ return array (
         'autoIncrement' => false,
         'unsigned' => false,
       ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
     ),
     'indexes' => 
     array (
@@ -4671,6 +4791,30 @@ return array (
         'autoIncrement' => false,
         'unsigned' => false,
       ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
     ),
     'indexes' => 
     array (
@@ -4897,6 +5041,30 @@ return array (
         'autoIncrement' => false,
         'unsigned' => false,
       ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
     ),
     'indexes' => 
     array (
@@ -5069,6 +5237,30 @@ return array (
         'size' => 11,
         'scale' => NULL,
         'allowNull' => false,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
         'defaultValue' => NULL,
         'autoIncrement' => false,
         'unsigned' => false,
@@ -5467,6 +5659,30 @@ return array (
         'autoIncrement' => false,
         'unsigned' => false,
       ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
     ),
     'indexes' => 
     array (
@@ -5635,6 +5851,30 @@ return array (
         'size' => 11,
         'scale' => NULL,
         'allowNull' => false,
+        'defaultValue' => NULL,
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'verification_attempts' => 
+      array (
+        'type' => 'integer',
+        'dbType' => 'int(11)',
+        'phpType' => 'integer',
+        'size' => 11,
+        'scale' => NULL,
+        'allowNull' => false,
+        'defaultValue' => '0',
+        'autoIncrement' => false,
+        'unsigned' => false,
+      ),
+      'last_verified_at' => 
+      array (
+        'type' => 'datetime',
+        'dbType' => 'datetime',
+        'phpType' => 'string',
+        'size' => NULL,
+        'scale' => NULL,
+        'allowNull' => true,
         'defaultValue' => NULL,
         'autoIncrement' => false,
         'unsigned' => false,

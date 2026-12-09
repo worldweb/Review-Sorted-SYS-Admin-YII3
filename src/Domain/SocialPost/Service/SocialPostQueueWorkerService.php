@@ -47,6 +47,7 @@ final class SocialPostQueueWorkerService
             'recovered_stale' => 0,
             'claimed' => 0,
             'published' => 0,
+            'verifying' => 0,
             'retried' => 0,
             'failed' => 0,
             'ambiguous' => 0,
@@ -105,6 +106,8 @@ final class SocialPostQueueWorkerService
                         \App\Environment::url('/social-post/view?id=' . $dest->getSocialPostId())
                     );
                 }
+            } elseif ($result->isPendingVerification()) {
+                $stats['verifying']++;
             } elseif ($result->isRetryable()) {
                 $stats['retried']++;
             } elseif ($result->isAmbiguous()) {

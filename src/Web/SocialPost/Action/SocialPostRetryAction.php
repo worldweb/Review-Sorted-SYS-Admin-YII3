@@ -76,6 +76,55 @@ final class SocialPostRetryAction
             $redirectPostId = $destination->getSocialPostId() > 0 ? $destination->getSocialPostId() : $postId;
             $redirectUrl = \App\Environment::url('/social-post/view?id=' . $redirectPostId);
 
+            if ($destination->isVerifying()) {
+                if ($destination->getPlatform() === SocialPostDestination::PLATFORM_GOOGLE && $this->googleResolver !== null) {
+                    $existingRemoteId = $this->googleResolver->extractRecoverableRemoteId($destination);
+                    if ($existingRemoteId === '') {
+                        $flash->set('error', 'Destination is missing a recoverable Google Remote ID.');
+                        return $this->redirect($redirectUrl);
+                    }
+
+                    $lockTime = date('Y-m-d H:i:s');
+                    if (!$this->postRepo->claimVerifyingDestination($destinationId, $lockTime)) {
+                        $flash->set('info', 'Automatic verification is currently in progress for this destination. Please check again shortly.');
+                        return $this->redirect($redirectUrl);
+                    }
+
+                    $result = $this->googleResolver->reconcileRemotePost($destination, $existingRemoteId);
+                    if ($result->isSuccess()) {
+                        $this->postRepo->markDestinationPublished($destinationId, $existingRemoteId, $lockTime);
+                        $flash->set('success', 'Google Business Profile confirmed the post is LIVE. Destination marked as Published.');
+                    } elseif ($result->isPendingVerification()) {
+                        $nextAttempts = $destination->getVerificationAttempts() + 1;
+                        $delaySeconds = max(60, $result->getRetryAfterSeconds() ?? 60);
+                        $this->postRepo->rescheduleToVerifying(
+                            $destinationId,
+                            $existingRemoteId,
+                            $nextAttempts,
+                            $delaySeconds,
+                            $lockTime,
+                            $result->isVerifiedWithResponse(),
+                            $result->isVerifiedWithResponse() ? null : $result->getErrorMessage(),
+                        );
+                        $flash->set('info', $result->getErrorMessage() ?? 'Google is still processing the post. Scheduled for automatic verification.');
+                    } else {
+                        $this->postRepo->markDestinationFailed(
+                            $destinationId,
+                            $result->getErrorMessage() ?? 'Google status verification failed.',
+                            $lockTime,
+                            isAmbiguous: $result->isAmbiguous(),
+                            remotePostId: $existingRemoteId
+                        );
+                        $flash->set('error', $result->getErrorMessage() ?? 'Google status verification did not confirm publication.');
+                    }
+
+                    return $this->redirect($redirectUrl);
+                }
+
+                $flash->set('info', 'Destination is currently verifying.');
+                return $this->redirect($redirectUrl);
+            }
+
             if (!$destination->isFailed()) {
                 $flash->set('error', 'Destination is not in a failed state.');
                 return $this->redirect($redirectUrl);
