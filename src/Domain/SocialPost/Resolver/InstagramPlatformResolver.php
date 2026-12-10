@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\SocialPost\Resolver;
 
 use App\Domain\SocialConnection\SocialConnectionRepositoryInterface;
+use App\Domain\SocialConnection\SubService;
 use App\Domain\SocialPost\Client\MetaGraphApiClientInterface;
 use App\Domain\SocialPost\DTO\PlatformDispatchResult;
 use App\Domain\SocialPost\Exception\MetaGraphApiException;
@@ -112,7 +113,7 @@ final class InstagramPlatformResolver implements SocialPlatformResolverInterface
             );
         }
 
-        if (!$subService->isInstagram()) {
+        if (strtoupper($subService->getType()) !== SubService::TYPE_INSTAGRAM) {
             return PlatformDispatchResult::permanentFailure(
                 'Target sub-service is not an Instagram connection.'
             );

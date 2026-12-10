@@ -400,6 +400,9 @@ function closeAmbiguousModal(id) {
     var pollTimer = null;
     var inFlight = false;
     var stopped = false;
+    var requestSeq = 0;
+    var lastAppliedSeq = 0;
+    var hasTriggeredReload = false;
 
     function statusBadgeHtml(dest) {
         if (dest.is_cancelled) {
@@ -443,7 +446,13 @@ function closeAmbiguousModal(id) {
         return text.charAt(0).toUpperCase() + text.slice(1);
     }
 
-    function applyStatusUpdate(data) {
+    function applyStatusUpdate(data, seq) {
+        if (typeof seq === 'number') {
+            if (seq < lastAppliedSeq) {
+                return;
+            }
+            lastAppliedSeq = seq;
+        }
         if (!data || !data.progress) {
             return;
         }
@@ -490,8 +499,17 @@ function closeAmbiguousModal(id) {
             });
         }
 
+        var allPublished = Array.isArray(data.destinations)
+            && data.destinations.length > 0
+            && data.destinations.length === Number(data.progress.total)
+            && data.destinations.every(function(d) { return d.status === 'published'; });
+
         if (!data.has_active_jobs) {
             stopPolling();
+            if (allPublished && !hasTriggeredReload) {
+                hasTriggeredReload = true;
+                window.location.reload();
+            }
         }
     }
 
@@ -508,6 +526,7 @@ function closeAmbiguousModal(id) {
             return;
         }
         inFlight = true;
+        var currentSeq = ++requestSeq;
         fetch(statusUrl, {
             method: 'GET',
             credentials: 'same-origin',
@@ -518,7 +537,7 @@ function closeAmbiguousModal(id) {
             return res.json();
         })
         .then(function(data) {
-            applyStatusUpdate(data);
+            applyStatusUpdate(data, currentSeq);
         })
         .catch(function() {
             // Silently ignore transient network errors and retry on next tick
