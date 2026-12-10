@@ -13,6 +13,7 @@ use App\Domain\SocialPost\Service\SocialMediaUrlResolverInterface;
 use App\Domain\SocialPost\Service\SocialPlatformResolverInterface;
 use App\Domain\SocialPost\SocialPost;
 use App\Domain\SocialPost\SocialPostDestination;
+use App\Security\TenantContext;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -86,7 +87,7 @@ final class InstagramPlatformResolver implements SocialPlatformResolverInterface
         }
 
         // 4. Retrieve Instagram sub-service
-        $subService = $this->connectionRepo->findSubServiceById($subId);
+        $subService = $this->connectionRepo->findSubServiceById($subId, TenantContext::unrestricted());
         if ($subService === null) {
             return PlatformDispatchResult::permanentFailure(
                 sprintf('Instagram account sub-service #%d not found.', $subId)
@@ -125,7 +126,7 @@ final class InstagramPlatformResolver implements SocialPlatformResolverInterface
         }
 
         // 6. Retrieve and validate parent Facebook Page connection
-        $parentConfig = $this->connectionRepo->findById($subService->getServiceConfigId());
+        $parentConfig = $this->connectionRepo->findById($subService->getServiceConfigId(), TenantContext::unrestricted());
         if ($parentConfig === null) {
             return PlatformDispatchResult::permanentFailure(
                 sprintf('Parent Facebook connection #%d for Instagram account not found.', $subService->getServiceConfigId())

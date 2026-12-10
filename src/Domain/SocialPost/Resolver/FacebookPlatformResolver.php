@@ -13,6 +13,7 @@ use App\Domain\SocialPost\Service\SocialMediaUrlResolverInterface;
 use App\Domain\SocialPost\Service\SocialPlatformResolverInterface;
 use App\Domain\SocialPost\SocialPost;
 use App\Domain\SocialPost\SocialPostDestination;
+use App\Security\TenantContext;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -60,7 +61,7 @@ final class FacebookPlatformResolver implements SocialPlatformResolverInterface
         }
 
         // 3. Retrieve Facebook connection
-        $serviceConfig = $this->connectionRepo->findById($configId);
+        $serviceConfig = $this->connectionRepo->findById($configId, TenantContext::unrestricted());
         if ($serviceConfig === null) {
             return PlatformDispatchResult::permanentFailure(
                 sprintf('Facebook service configuration #%d not found.', $configId)
