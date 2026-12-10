@@ -59,7 +59,7 @@ final class SocialPostingService implements SocialPostingServiceInterface
         );
         if ($post === null) {
             $errorMsg = sprintf('Parent social post #%d not found.', $destination->getSocialPostId());
-            $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: false, remotePostId: $result->getRemotePostId());
+            $this->postRepo->markDestinationFailed($destId, $errorMsg, $lockTime, isAmbiguous: false);
             $this->logger?->error(sprintf('[SocialPostingService] Destination #%d failed: %s', $destId, $errorMsg));
 
             return PlatformDispatchResult::permanentFailure($errorMsg);

@@ -380,6 +380,9 @@ return [
             Route::get('/social-post/view')
                 ->action(Web\SocialPost\Action\SocialPostViewAction::class)
                 ->name('social_post_view'),
+            Route::get('/social-post/status')
+                ->action(Web\SocialPost\Action\SocialPostStatusAction::class)
+                ->name('social_post_status'),
             Route::methods(['GET', 'POST'], '/social-post/update')
                 ->action(Web\SocialPost\Action\SocialPostUpdateAction::class)
                 ->name('social_post_update'),

@@ -235,7 +235,7 @@ final class SocialPostRetryAction
             // Standard (unambiguous) single destination retry
             $success = $this->postRepo->retryDestination($destinationId, $context, isAmbiguousOverride: false);
             if ($success) {
-                $flash->set('success', 'Destination re-queued for delivery retry.');
+                $flash->set('info', 'Retry accepted. Waiting for the publishing worker.');
             } else {
                 $flash->set('error', 'Unable to retry destination. It may not be eligible or was modified concurrently.');
             }

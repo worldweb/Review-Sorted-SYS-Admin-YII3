@@ -15,7 +15,8 @@ use Yiisoft\Html\Html;
 $this->setTitle('Social Post Details #' . $model->getId());
 
 $progress = $model->getPublishingProgress();
-$hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
+$isFutureScheduled = $model->getDerivedStatus() === 'scheduled';
+$hasActiveJobs = !$isFutureScheduled && ($progress['queued'] > 0 || $progress['processing'] > 0);
 ?>
 
 <div class="rs-social-post-view">
@@ -62,32 +63,30 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
     <div class="rs-card rs-mb-4">
         <div class="rs-card__header rs-d-flex rs-justify-content-between rs-align-items-center">
             <h3 class="rs-card__title">Publishing Progress Summary</h3>
-            <?php if ($hasActiveJobs): ?>
-                <span class="rs-badge rs-badge--info" style="font-size: 12px;">
-                    <span class="glyphicon glyphicon-refresh rs-spin" style="margin-right: 4px;"></span> Publishing in progress...
-                </span>
-            <?php endif; ?>
+            <span id="sp-active-badge" class="rs-badge rs-badge--info" style="font-size: 12px;<?= $hasActiveJobs ? '' : ' display: none;' ?>">
+                <span class="glyphicon glyphicon-refresh rs-spin" style="margin-right: 4px;"></span> Publishing in progress...
+            </span>
         </div>
         <div class="rs-card__body">
             <div class="rs-d-flex rs-flex-wrap rs-gap-4 rs-align-items-center">
                 <div class="rs-p-3" style="background-color: var(--rs-bg-app); border-radius: var(--rs-radius-md); min-width: 120px; text-align: center;">
-                    <div style="font-size: 24px; font-weight: 700; color: var(--rs-text-main);"><?= $progress['total'] ?></div>
+                    <div id="sp-count-total" style="font-size: 24px; font-weight: 700; color: var(--rs-text-main);"><?= $progress['total'] ?></div>
                     <div class="rs-text-sm rs-text-muted">Total Jobs</div>
                 </div>
                 <div class="rs-p-3" style="background-color: #ecfdf5; border-radius: var(--rs-radius-md); min-width: 120px; text-align: center;">
-                    <div style="font-size: 24px; font-weight: 700; color: #047857;"><?= $progress['published'] ?></div>
+                    <div id="sp-count-published" style="font-size: 24px; font-weight: 700; color: #047857;"><?= $progress['published'] ?></div>
                     <div class="rs-text-sm" style="color: #047857; font-weight: 500;">Published</div>
                 </div>
                 <div class="rs-p-3" style="background-color: #eff6ff; border-radius: var(--rs-radius-md); min-width: 120px; text-align: center;">
-                    <div style="font-size: 24px; font-weight: 700; color: #1d4ed8;"><?= $progress['processing'] ?></div>
+                    <div id="sp-count-processing" style="font-size: 24px; font-weight: 700; color: #1d4ed8;"><?= $progress['processing'] ?></div>
                     <div class="rs-text-sm" style="color: #1d4ed8; font-weight: 500;">Processing</div>
                 </div>
                 <div class="rs-p-3" style="background-color: #fef3c7; border-radius: var(--rs-radius-md); min-width: 120px; text-align: center;">
-                    <div style="font-size: 24px; font-weight: 700; color: #b45309;"><?= $progress['queued'] ?></div>
+                    <div id="sp-count-queued" style="font-size: 24px; font-weight: 700; color: #b45309;"><?= $progress['queued'] ?></div>
                     <div class="rs-text-sm" style="color: #b45309; font-weight: 500;">Queued</div>
                 </div>
                 <div class="rs-p-3" style="background-color: #fef2f2; border-radius: var(--rs-radius-md); min-width: 120px; text-align: center;">
-                    <div style="font-size: 24px; font-weight: 700; color: #b91c1c;"><?= $progress['failed'] ?></div>
+                    <div id="sp-count-failed" style="font-size: 24px; font-weight: 700; color: #b91c1c;"><?= $progress['failed'] ?></div>
                     <div class="rs-text-sm" style="color: #b91c1c; font-weight: 500;">Failed</div>
                 </div>
                 <?php if ($progress['cancelled'] > 0): ?>
@@ -166,7 +165,7 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                             if ($status === 'cancelled') $badgeClass = 'rs-badge rs-badge--muted';
                             if ($status === 'scheduled') $badgeClass = 'rs-badge rs-badge--primary';
                             ?>
-                            <span class="<?= $badgeClass ?>"><?= ucfirst(str_replace('_', ' ', $status)) ?></span>
+                            <span id="sp-overall-status" class="<?= $badgeClass ?>"><?= ucfirst(str_replace('_', ' ', $status)) ?></span>
                         </td>
                     </tr>
                     <tr>
@@ -206,10 +205,10 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                             </tr>
                         <?php else: ?>
                             <?php foreach ($model->getDestinations() as $d): ?>
-                                <tr>
+                                <tr data-dest-id="<?= $d->getId() ?>">
                                     <td><?= $d->getId() ?></td>
                                     <td><?= Html::encode($d->getDestinationName() ?? $model->getAccountBusinessName() ?? ('#' . $d->getAccountId())) ?></td>
-                                    <td>
+                                    <td data-dest-status>
                                         <?php
                                         $plat = $d->getPlatform();
                                         $platBadge = 'rs-badge rs-badge--muted';
@@ -219,7 +218,7 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                         ?>
                                         <span class="<?= $platBadge ?>"><?= ucfirst($plat) ?></span>
                                     </td>
-                                    <td>
+                                    <td data-dest-status>
                                         <?php
                                         if ($d->getErrorMessage() === 'Cancelled by user' || $model->isCancelled()) {
                                             echo '<span class="rs-badge rs-badge--muted">Cancelled</span>';
@@ -241,8 +240,8 @@ $hasActiveJobs = ($progress['queued'] > 0 || $progress['processing'] > 0);
                                         ?>
                                     </td>
                                     <td><?= Html::encode($d->getScheduledAt()) ?> <span class="rs-text-sm rs-text-muted">(Perth)</span></td>
-                                    <td><?= Html::encode($d->getPublishedAt() ?? '-') ?></td>
-                                    <td>
+                                    <td data-dest-published-at><?= Html::encode($d->getPublishedAt() ?? '-') ?></td>
+                                    <td data-dest-status>
                                         <?php
                                         $count = (int) $d->getRetryCount();
                                         $label = 'Attempt #' . ($count + 1);
@@ -389,4 +388,165 @@ function closeAmbiguousModal(id) {
         el.style.display = 'none';
     }
 }
+
+(function() {
+    var hasActiveJobs = <?= $hasActiveJobs ? 'true' : 'false' ?>;
+    if (!hasActiveJobs) {
+        return;
+    }
+
+    var statusUrl = <?= json_encode(\App\Environment::url('/social-post/status?id=' . $model->getId())) ?>;
+    var pollIntervalMs = 5000;
+    var pollTimer = null;
+    var inFlight = false;
+    var stopped = false;
+
+    function statusBadgeHtml(dest) {
+        if (dest.is_cancelled) {
+            return '<span class="rs-badge rs-badge--muted">Cancelled</span>';
+        }
+        if (dest.status === 'published') {
+            return '<span class="rs-badge rs-badge--success">Published</span>';
+        }
+        if (dest.status === 'failed') {
+            return '<span class="rs-badge rs-badge--danger">Failed</span>';
+        }
+        if (dest.status === 'verifying') {
+            return dest.error_message
+                ? '<span class="rs-badge rs-badge--warning">Verification pending</span>'
+                : '<span class="rs-badge rs-badge--info">Verifying with Google</span>';
+        }
+        if (dest.status === 'processing') {
+            return '<span class="rs-badge rs-badge--info">Publishing</span>';
+        }
+        if (dest.status === 'queued' && dest.retry_count > 0) {
+            var retryLabel = 'Retrying (attempt ' + Number(dest.retry_count) + ')';
+            if (dest.next_retry_at) {
+                retryLabel += ' at ' + String(dest.next_retry_at).replace(/[<>&"']/g, '');
+            }
+            return '<span class="rs-badge rs-badge--warning">' + retryLabel + '</span>';
+        }
+        return '<span class="rs-badge rs-badge--warning">Queued</span>';
+    }
+
+    function overallBadgeClass(status) {
+        if (status === 'published') return 'rs-badge rs-badge--success';
+        if (status === 'failed') return 'rs-badge rs-badge--danger';
+        if (status === 'partially_published') return 'rs-badge rs-badge--warning';
+        if (status === 'cancelled') return 'rs-badge rs-badge--muted';
+        if (status === 'scheduled') return 'rs-badge rs-badge--primary';
+        return 'rs-badge rs-badge--info';
+    }
+
+    function formatOverallStatus(status) {
+        var text = (status || '').replace(/_/g, ' ');
+        return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+
+    function applyStatusUpdate(data) {
+        if (!data || !data.progress) {
+            return;
+        }
+
+        var map = {
+            'sp-count-total': data.progress.total,
+            'sp-count-published': data.progress.published,
+            'sp-count-processing': data.progress.processing,
+            'sp-count-queued': data.progress.queued,
+            'sp-count-failed': data.progress.failed
+        };
+        Object.keys(map).forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el && typeof map[id] !== 'undefined') {
+                el.textContent = String(map[id]);
+            }
+        });
+
+        var overallEl = document.getElementById('sp-overall-status');
+        if (overallEl && data.post_status) {
+            overallEl.className = overallBadgeClass(data.post_status);
+            overallEl.textContent = formatOverallStatus(data.post_status);
+        }
+
+        var activeBadge = document.getElementById('sp-active-badge');
+        if (activeBadge) {
+            activeBadge.style.display = data.has_active_jobs ? '' : 'none';
+        }
+
+        if (Array.isArray(data.destinations)) {
+            data.destinations.forEach(function(dest) {
+                var row = document.querySelector('tr[data-dest-id="' + dest.id + '"]');
+                if (!row) return;
+
+                var statusCell = row.querySelector('[data-dest-status]');
+                if (statusCell) {
+                    statusCell.innerHTML = statusBadgeHtml(dest);
+                }
+
+                var pubCell = row.querySelector('[data-dest-published-at]');
+                if (pubCell) {
+                    pubCell.textContent = dest.published_at || '-';
+                }
+            });
+        }
+
+        if (!data.has_active_jobs) {
+            stopPolling();
+        }
+    }
+
+    function stopPolling() {
+        stopped = true;
+        if (pollTimer !== null) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+    }
+
+    function pollOnce() {
+        if (stopped || inFlight || document.hidden) {
+            return;
+        }
+        inFlight = true;
+        fetch(statusUrl, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+        })
+        .then(function(res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        })
+        .then(function(data) {
+            applyStatusUpdate(data);
+        })
+        .catch(function() {
+            // Silently ignore transient network errors and retry on next tick
+        })
+        .finally(function() {
+            inFlight = false;
+        });
+    }
+
+    function startPolling() {
+        if (stopped || pollTimer !== null) {
+            return;
+        }
+        pollTimer = setInterval(pollOnce, pollIntervalMs);
+    }
+
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden) {
+            if (pollTimer !== null) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
+        } else if (!stopped) {
+            pollOnce();
+            startPolling();
+        }
+    });
+
+    startPolling();
+})();
 </script>

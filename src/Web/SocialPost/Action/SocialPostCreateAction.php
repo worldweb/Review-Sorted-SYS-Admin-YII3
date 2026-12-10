@@ -7,6 +7,7 @@ namespace App\Web\SocialPost\Action;
 use App\Domain\Account\AccountRepositoryInterface;
 use App\Domain\LocationGroup\LocationGroupRepositoryInterface;
 use App\Domain\SocialConnection\SocialConnectionRepositoryInterface;
+use App\Domain\SocialPost\Service\SocialPostQueueDispatcher;
 use App\Domain\SocialPost\SocialPostRepositoryInterface;
 use App\Domain\User\UserRepositoryInterface;
 use App\Security\TenantContextProviderInterface;
@@ -32,6 +33,7 @@ final class SocialPostCreateAction
         private WebViewRenderer $viewRenderer,
         private ResponseFactoryInterface $responseFactory,
         private ?CsrfTokenInterface $csrfToken = null,
+        private ?SocialPostQueueDispatcher $queueDispatcher = null,
     ) {
     }
 
@@ -404,6 +406,9 @@ final class SocialPostCreateAction
                     ], $destinationsToInsert, $context);
 
                     if ($createdId !== null) {
+                        if ($postType === 'immediate') {
+                            $this->queueDispatcher?->dispatch();
+                        }
                         $successMsg = $postType === 'immediate'
                             ? 'Social post queued for immediate publishing. Delivery status will update once processed by the queue worker.'
                             : 'Social post created and scheduled successfully!';
